@@ -1,6 +1,6 @@
-# LiDAR SLAM Robot for Gazebo and ROS 2 Humble
+# LiDAR SLAM робот для Gazebo и ROS 2 Humble
 
-Minimal training project for running a mobile robot with 2D LiDAR in Gazebo and ROS 2 Humble.
+Учебный проект ROS 2/Gazebo для SLAM-навигации мобильного робота с 2D LiDAR.
 
 ## Project Layout
 
