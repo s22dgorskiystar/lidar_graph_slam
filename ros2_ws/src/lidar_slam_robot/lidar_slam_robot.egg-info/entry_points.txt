@@ -1,0 +1,4 @@
+[console_scripts]
+keyboard_teleop = lidar_slam_robot.keyboard_teleop:main
+odom_to_tf = lidar_slam_robot.odom_to_tf:main
+patrol_commander = lidar_slam_robot.patrol_commander:main

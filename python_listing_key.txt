@@ -1,0 +1,1114 @@
+﻿ЛИСТИНГ КЛЮЧЕВЫХ PYTHON-ФАЙЛОВ LIDAR SLAM В GAZEBO + ROS2
+Сформировано: 2026-05-22 00:51:33
+Корень проекта: D:\lidar
+Количество файлов: 9
+Состав: setup.py, launch-файл и основные ROS2-ноды пакета lidar_slam_robot.
+
+Содержание:
+ - ros2_ws\src\lidar_slam_robot\setup.py
+ - ros2_ws\src\lidar_slam_robot\launch\sim_slam.launch.py
+ - ros2_ws\src\lidar_slam_robot\lidar_slam_robot\__init__.py
+ - ros2_ws\src\lidar_slam_robot\lidar_slam_robot\coverage_commander.py
+ - ros2_ws\src\lidar_slam_robot\lidar_slam_robot\ideal_scan_publisher.py
+ - ros2_ws\src\lidar_slam_robot\lidar_slam_robot\keyboard_teleop.py
+ - ros2_ws\src\lidar_slam_robot\lidar_slam_robot\odom_path_publisher.py
+ - ros2_ws\src\lidar_slam_robot\lidar_slam_robot\odom_to_tf.py
+ - ros2_ws\src\lidar_slam_robot\lidar_slam_robot\patrol_commander.py
+
+====================================================================================================
+
+ФАЙЛ: ros2_ws\src\lidar_slam_robot\setup.py
+----------------------------------------------------------------------------------------------------
+   1: from glob import glob
+   2: import os
+   3: 
+   4: from setuptools import setup
+   5: 
+   6: 
+   7: package_name = "lidar_slam_robot"
+   8: 
+   9: 
+  10: def package_files(directory):
+  11:     paths = []
+  12:     for path, _, filenames in os.walk(directory):
+  13:         if filenames:
+  14:             paths.append((os.path.join("share", package_name, path), [os.path.join(path, f) for f in filenames]))
+  15:     return paths
+  16: 
+  17: 
+  18: data_files = [
+  19:     ("share/ament_index/resource_index/packages", ["resource/" + package_name]),
+  20:     ("share/" + package_name, ["package.xml"]),
+  21: ]
+  22: 
+  23: for folder in ["launch", "config", "worlds", "models", "urdf"]:
+  24:     data_files.extend(package_files(folder))
+  25: 
+  26: 
+  27: setup(
+  28:     name=package_name,
+  29:     version="0.1.0",
+  30:     packages=[package_name],
+  31:     data_files=data_files,
+  32:     install_requires=["setuptools"],
+  33:     zip_safe=True,
+  34:     maintainer="Student",
+  35:     maintainer_email="student@example.com",
+  36:     description="2D LiDAR SLAM robot simulation in Gazebo.",
+  37:     license="MIT",
+  38:     tests_require=["pytest"],
+  39:     entry_points={
+  40:         "console_scripts": [
+  41:             "patrol_commander = lidar_slam_robot.patrol_commander:main",
+  42:             "odom_to_tf = lidar_slam_robot.odom_to_tf:main",
+  43:             "keyboard_teleop = lidar_slam_robot.keyboard_teleop:main",
+  44:             "ideal_scan_publisher = lidar_slam_robot.ideal_scan_publisher:main",
+  45:             "coverage_commander = lidar_slam_robot.coverage_commander:main",
+  46:             "odom_path_publisher = lidar_slam_robot.odom_path_publisher:main",
+  47:         ],
+  48:     },
+  49: )
+
+====================================================================================================
+
+ФАЙЛ: ros2_ws\src\lidar_slam_robot\launch\sim_slam.launch.py
+----------------------------------------------------------------------------------------------------
+   1: from pathlib import Path
+   2: 
+   3: from ament_index_python.packages import get_package_share_directory
+   4: from launch import LaunchDescription
+   5: from launch.actions import DeclareLaunchArgument, IncludeLaunchDescription, SetEnvironmentVariable, TimerAction
+   6: from launch.conditions import IfCondition
+   7: from launch.launch_description_sources import PythonLaunchDescriptionSource
+   8: from launch.substitutions import LaunchConfiguration
+   9: from launch_ros.actions import Node
+  10: 
+  11: 
+  12: def generate_launch_description():
+  13:     pkg_share = Path(get_package_share_directory("lidar_slam_robot"))
+  14:     ros_gz_sim_share = Path(get_package_share_directory("ros_gz_sim"))
+  15: 
+  16:     default_world_path = pkg_share / "worlds" / "slam_room.sdf"
+  17:     model_path = pkg_share / "models" / "lidar_bot" / "model.sdf"
+  18:     urdf_path = pkg_share / "urdf" / "lidar_bot.urdf"
+  19:     bridge_path = pkg_share / "config" / "bridge.yaml"
+  20:     rviz_config_path = pkg_share / "config" / "slam_view.rviz"
+  21: 
+  22:     robot_description = urdf_path.read_text(encoding="utf-8")
+  23:     slam_parameters = {
+  24:         "use_sim_time": True,
+  25:         "mode": "mapping",
+  26:         "map_frame": "map",
+  27:         "odom_frame": "odom",
+  28:         "base_frame": "base_link",
+  29:         "scan_topic": "/scan",
+  30:         "resolution": 0.05,
+  31:         "max_laser_range": 10.0,
+  32:         "minimum_time_interval": 0.2,
+  33:         "transform_publish_period": 0.05,
+  34:         "map_update_interval": 2.0,
+  35:         "use_scan_matching": True,
+  36:         "use_scan_barycenter": True,
+  37:         "minimum_travel_distance": 0.10,
+  38:         "minimum_travel_heading": 0.10,
+  39:         "scan_buffer_size": 20,
+  40:         "scan_buffer_maximum_scan_distance": 12.0,
+  41:         "link_match_minimum_response_fine": 0.1,
+  42:         "loop_search_maximum_distance": 4.0,
+  43:         "do_loop_closing": True,
+  44:     }
+  45: 
+  46:     use_rviz = LaunchConfiguration("use_rviz")
+  47:     use_slam = LaunchConfiguration("use_slam")
+  48:     autostart_drive = LaunchConfiguration("autostart_drive")
+  49:     gz_args = LaunchConfiguration("gz_args")
+  50:     bridge_config = LaunchConfiguration("bridge_config")
+  51:     world = LaunchConfiguration("world")
+  52: 
+  53:     gazebo = IncludeLaunchDescription(
+  54:         PythonLaunchDescriptionSource(str(ros_gz_sim_share / "launch" / "gz_sim.launch.py")),
+  55:         launch_arguments={"gz_args": [gz_args, " ", world]}.items(),
+  56:     )
+  57: 
+  58:     spawn_robot = Node(
+  59:         package="ros_gz_sim",
+  60:         executable="create",
+  61:         arguments=[
+  62:             "-world",
+  63:             "slam_room",
+  64:             "-name",
+  65:             "lidar_bot",
+  66:             "-x",
+  67:             "-8.2",
+  68:             "-y",
+  69:             "-8.2",
+  70:             "-z",
+  71:             "0.20",
+  72:             "-file",
+  73:             str(model_path),
+  74:         ],
+  75:         output="screen",
+  76:     )
+  77: 
+  78:     robot_state_publisher = Node(
+  79:         package="robot_state_publisher",
+  80:         executable="robot_state_publisher",
+  81:         parameters=[
+  82:             {"robot_description": robot_description},
+  83:             {"use_sim_time": True},
+  84:         ],
+  85:         output="screen",
+  86:     )
+  87: 
+  88:     bridge = Node(
+  89:         package="ros_gz_bridge",
+  90:         executable="parameter_bridge",
+  91:         parameters=[{"config_file": bridge_config, "use_sim_time": True}],
+  92:         output="screen",
+  93:     )
+  94: 
+  95:     odom_to_tf = Node(
+  96:         package="lidar_slam_robot",
+  97:         executable="odom_to_tf",
+  98:         parameters=[{"use_sim_time": True}],
+  99:         output="screen",
+ 100:     )
+ 101: 
+ 102:     laser_frame_alias = Node(
+ 103:         package="tf2_ros",
+ 104:         executable="static_transform_publisher",
+ 105:         arguments=[
+ 106:             "0", "0", "0",
+ 107:             "0", "0", "0",
+ 108:             "laser_frame",
+ 109:             "lidar_bot/laser_frame/lidar",
+ 110:         ],
+ 111:         output="screen",
+ 112:     )
+ 113: 
+ 114:     slam_toolbox = Node(
+ 115:         package="slam_toolbox",
+ 116:         executable="async_slam_toolbox_node",
+ 117:         name="slam_toolbox",
+ 118:         condition=IfCondition(use_slam),
+ 119:         parameters=[slam_parameters],
+ 120:         output="screen",
+ 121:     )
+ 122: 
+ 123:     patrol_commander = Node(
+ 124:         package="lidar_slam_robot",
+ 125:         executable="patrol_commander",
+ 126:         condition=IfCondition(autostart_drive),
+ 127:         parameters=[{"use_sim_time": True}],
+ 128:         output="screen",
+ 129:     )
+ 130: 
+ 131:     rviz = Node(
+ 132:         package="rviz2",
+ 133:         executable="rviz2",
+ 134:         arguments=["-d", str(rviz_config_path)],
+ 135:         parameters=[{"use_sim_time": True}],
+ 136:         condition=IfCondition(use_rviz),
+ 137:         output="screen",
+ 138:     )
+ 139: 
+ 140:     return LaunchDescription([
+ 141:         DeclareLaunchArgument("use_rviz", default_value="false"),
+ 142:         DeclareLaunchArgument("use_slam", default_value="true"),
+ 143:         DeclareLaunchArgument("autostart_drive", default_value="false"),
+ 144:         DeclareLaunchArgument("gz_args", default_value="-r"),
+ 145:         DeclareLaunchArgument("bridge_config", default_value=str(bridge_path)),
+ 146:         DeclareLaunchArgument("world", default_value=str(default_world_path)),
+ 147:         SetEnvironmentVariable("GZ_SIM_RESOURCE_PATH", str(pkg_share / "models")),
+ 148:         gazebo,
+ 149:         robot_state_publisher,
+ 150:         bridge,
+ 151:         odom_to_tf,
+ 152:         TimerAction(period=3.0, actions=[spawn_robot]),
+ 153:         TimerAction(period=4.0, actions=[laser_frame_alias]),
+ 154:         TimerAction(period=7.0, actions=[slam_toolbox]),
+ 155:         TimerAction(period=6.0, actions=[patrol_commander]),
+ 156:         TimerAction(period=5.0, actions=[rviz]),
+ 157:     ])
+
+====================================================================================================
+
+ФАЙЛ: ros2_ws\src\lidar_slam_robot\lidar_slam_robot\__init__.py
+----------------------------------------------------------------------------------------------------
+   1: 
+
+====================================================================================================
+
+ФАЙЛ: ros2_ws\src\lidar_slam_robot\lidar_slam_robot\coverage_commander.py
+----------------------------------------------------------------------------------------------------
+   1: import math
+   2: from dataclasses import dataclass
+   3: 
+   4: import rclpy
+   5: from geometry_msgs.msg import Twist
+   6: from nav_msgs.msg import Odometry
+   7: from rclpy.node import Node
+   8: from rclpy.executors import ExternalShutdownException
+   9: 
+  10: 
+  11: @dataclass(frozen=True)
+  12: class Waypoint:
+  13:     x: float
+  14:     y: float
+  15: 
+  16: 
+  17: def normalize_angle(angle: float) -> float:
+  18:     while angle > math.pi:
+  19:         angle -= 2.0 * math.pi
+  20:     while angle < -math.pi:
+  21:         angle += 2.0 * math.pi
+  22:     return angle
+  23: 
+  24: 
+  25: def yaw_from_quaternion(q) -> float:
+  26:     return math.atan2(
+  27:         2.0 * (q.w * q.z + q.x * q.y),
+  28:         1.0 - 2.0 * (q.y * q.y + q.z * q.z),
+  29:     )
+  30: 
+  31: 
+  32: class CoverageCommander(Node):
+  33:     def __init__(self) -> None:
+  34:         super().__init__("coverage_commander")
+  35:         self.declare_parameter("start_x", -8.2)
+  36:         self.declare_parameter("start_y", -8.2)
+  37:         self.declare_parameter("goal_tolerance", 0.35)
+  38:         self.declare_parameter("max_linear", 0.38)
+  39:         self.declare_parameter("max_angular", 1.15)
+  40:         self.declare_parameter("linear_base", 0.16)
+  41:         self.declare_parameter("linear_gain", 0.24)
+  42:         self.declare_parameter("loop", False)
+  43:         self.declare_parameter("route_variant", "coverage")
+  44: 
+  45:         self.start_x = float(self.get_parameter("start_x").value)
+  46:         self.start_y = float(self.get_parameter("start_y").value)
+  47:         self.goal_tolerance = float(self.get_parameter("goal_tolerance").value)
+  48:         self.max_linear = float(self.get_parameter("max_linear").value)
+  49:         self.max_angular = float(self.get_parameter("max_angular").value)
+  50:         self.linear_base = float(self.get_parameter("linear_base").value)
+  51:         self.linear_gain = float(self.get_parameter("linear_gain").value)
+  52:         self.loop = bool(self.get_parameter("loop").value)
+  53:         self.route_variant = str(self.get_parameter("route_variant").value)
+  54: 
+  55:         coverage_route = [
+  56:             Waypoint(-8.8, -8.2),
+  57:             Waypoint(-8.8, -5.6),
+  58:             Waypoint(-8.8, -2.0),
+  59:             Waypoint(-8.7, 1.6),
+  60:             Waypoint(-8.6, 8.5),
+  61:             Waypoint(-5.8, 8.5),
+  62:             Waypoint(-2.0, 7.8),
+  63:             Waypoint(-2.0, 3.0),
+  64:             Waypoint(-1.0, 1.8),
+  65:             Waypoint(2.0, 1.8),
+  66:             Waypoint(2.0, -2.2),
+  67:             Waypoint(2.0, -7.8),
+  68:             Waypoint(5.0, -7.8),
+  69:             Waypoint(8.4, -7.4),
+  70:             Waypoint(8.5, -2.2),
+  71:             Waypoint(8.7, 1.8),
+  72:             Waypoint(8.8, 4.6),
+  73:             Waypoint(8.8, 8.6),
+  74:             Waypoint(6.0, 8.6),
+  75:             Waypoint(4.0, 9.25),
+  76:             Waypoint(2.2, 8.9),
+  77:             Waypoint(2.2, 5.8),
+  78:             Waypoint(8.8, 5.8),
+  79:             Waypoint(8.8, 2.0),
+  80:             Waypoint(2.0, 2.0),
+  81:             Waypoint(-1.5, 2.0),
+  82:             Waypoint(-5.5, 2.0),
+  83:             Waypoint(-8.7, 2.0),
+  84:         ]
+  85: 
+  86:         alternate_route = [
+  87:             Waypoint(-8.7, -7.8),
+  88:             Waypoint(-8.7, -3.0),
+  89:             Waypoint(-8.7, 2.0),
+  90:             Waypoint(-5.5, 2.0),
+  91:             Waypoint(-1.5, 2.0),
+  92:             Waypoint(2.0, 2.0),
+  93:             Waypoint(8.8, 2.0),
+  94:             Waypoint(8.8, 5.8),
+  95:             Waypoint(2.2, 5.8),
+  96:             Waypoint(2.2, 8.2),
+  97:             Waypoint(4.0, 9.25),
+  98:             Waypoint(6.0, 8.6),
+  99:             Waypoint(8.8, 8.6),
+ 100:             Waypoint(8.8, 4.6),
+ 101:             Waypoint(8.7, 1.8),
+ 102:             Waypoint(8.5, -2.2),
+ 103:             Waypoint(8.4, -7.4),
+ 104:             Waypoint(5.0, -7.8),
+ 105:             Waypoint(2.0, -7.8),
+ 106:             Waypoint(2.0, -2.2),
+ 107:             Waypoint(2.0, 1.8),
+ 108:             Waypoint(-1.0, 1.8),
+ 109:             Waypoint(-2.0, 3.0),
+ 110:             Waypoint(-2.0, 7.8),
+ 111:             Waypoint(-5.8, 8.5),
+ 112:             Waypoint(-8.6, 8.5),
+ 113:             Waypoint(-8.7, 1.6),
+ 114:             Waypoint(-8.8, -2.0),
+ 115:             Waypoint(-8.8, -5.6),
+ 116:             Waypoint(-8.8, -8.2),
+ 117:         ]
+ 118: 
+ 119:         lower_wall_route = [
+ 120:             Waypoint(-8.8, -8.6),
+ 121:             Waypoint(-7.0, -8.8),
+ 122:             Waypoint(-4.0, -8.8),
+ 123:             Waypoint(-1.2, -8.8),
+ 124:             Waypoint(1.2, -8.8),
+ 125:             Waypoint(4.0, -8.8),
+ 126:             Waypoint(6.8, -8.8),
+ 127:             Waypoint(8.5, -8.6),
+ 128:             Waypoint(8.4, -7.2),
+ 129:             Waypoint(6.8, -7.3),
+ 130:             Waypoint(3.8, -7.4),
+ 131:             Waypoint(1.0, -7.5),
+ 132:             Waypoint(-1.0, -7.5),
+ 133:             Waypoint(-3.8, -7.4),
+ 134:             Waypoint(-6.8, -7.3),
+ 135:             Waypoint(-8.6, -7.4),
+ 136:             Waypoint(-8.8, -8.6),
+ 137:         ]
+ 138: 
+ 139:         full_room_third_route = [
+ 140:             Waypoint(-8.8, -8.5),
+ 141:             Waypoint(-8.8, -5.8),
+ 142:             Waypoint(-8.8, -2.0),
+ 143:             Waypoint(-8.8, 2.0),
+ 144:             Waypoint(-8.6, 8.5),
+ 145:             Waypoint(-6.2, 8.6),
+ 146:             Waypoint(-2.0, 8.2),
+ 147:             Waypoint(-2.0, 3.1),
+ 148:             Waypoint(-1.0, 2.0),
+ 149:             Waypoint(2.0, 2.0),
+ 150:             Waypoint(8.7, 2.0),
+ 151:             Waypoint(8.8, 4.6),
+ 152:             Waypoint(8.8, 8.6),
+ 153:             Waypoint(6.0, 8.6),
+ 154:             Waypoint(4.0, 9.25),
+ 155:             Waypoint(2.2, 8.9),
+ 156:             Waypoint(2.2, 5.8),
+ 157:             Waypoint(8.8, 5.8),
+ 158:             Waypoint(8.8, 2.0),
+ 159:             Waypoint(8.6, -2.0),
+ 160:             Waypoint(8.4, -7.4),
+ 161:             Waypoint(6.0, -7.6),
+ 162:             Waypoint(2.0, -7.8),
+ 163:             Waypoint(0.8, -8.8),
+ 164:             Waypoint(-0.8, -8.8),
+ 165:             Waypoint(-3.8, -8.8),
+ 166:             Waypoint(-6.8, -8.6),
+ 167:             Waypoint(-8.8, -8.5),
+ 168:         ]
+ 169: 
+ 170:         empty_featureless_route = [
+ 171:             Waypoint(-8.6, -8.6),
+ 172:             Waypoint(-8.6, 8.6),
+ 173:             Waypoint(-5.4, 8.6),
+ 174:             Waypoint(-5.4, -8.6),
+ 175:             Waypoint(-2.2, -8.6),
+ 176:             Waypoint(-2.2, 8.6),
+ 177:             Waypoint(1.0, 8.6),
+ 178:             Waypoint(1.0, -8.6),
+ 179:             Waypoint(4.2, -8.6),
+ 180:             Waypoint(4.2, 8.6),
+ 181:             Waypoint(7.4, 8.6),
+ 182:             Waypoint(8.6, 7.4),
+ 183:             Waypoint(8.6, -8.6),
+ 184:             Waypoint(5.0, -8.6),
+ 185:             Waypoint(2.0, -6.0),
+ 186:             Waypoint(-2.0, -6.0),
+ 187:             Waypoint(-5.0, -8.6),
+ 188:             Waypoint(-8.6, -8.6),
+ 189:         ]
+ 190: 
+ 191:         complex_v3_route_a = [
+ 192:             Waypoint(-9.3, -9.0),
+ 193:             Waypoint(-9.3, 9.2),
+ 194:             Waypoint(-7.0, 9.2),
+ 195:             Waypoint(-4.0, 9.2),
+ 196:             Waypoint(-1.0, 9.2),
+ 197:             Waypoint(3.0, 9.0),
+ 198:             Waypoint(8.8, 9.0),
+ 199:             Waypoint(8.8, 4.8),
+ 200:             Waypoint(8.8, -2.4),
+ 201:             Waypoint(8.8, -9.0),
+ 202:             Waypoint(2.5, -9.25),
+ 203:             Waypoint(-2.5, -9.25),
+ 204:             Waypoint(-6.0, -9.15),
+ 205:             Waypoint(-9.3, -9.0),
+ 206:         ]
+ 207: 
+ 208:         complex_v3_route_b = [
+ 209:             Waypoint(-9.3, -9.0),
+ 210:             Waypoint(-5.5, -9.15),
+ 211:             Waypoint(-1.0, -9.25),
+ 212:             Waypoint(3.5, -9.25),
+ 213:             Waypoint(8.8, -9.0),
+ 214:             Waypoint(8.8, -4.4),
+ 215:             Waypoint(8.8, 1.4),
+ 216:             Waypoint(8.8, 4.8),
+ 217:             Waypoint(8.8, 9.0),
+ 218:             Waypoint(3.0, 9.0),
+ 219:             Waypoint(-2.0, 9.2),
+ 220:             Waypoint(-6.8, 9.2),
+ 221:             Waypoint(-9.3, 9.0),
+ 222:             Waypoint(-9.3, 3.8),
+ 223:             Waypoint(-9.3, -2.5),
+ 224:             Waypoint(-9.3, -9.0),
+ 225:         ]
+ 226: 
+ 227:         complex_v3_route_c = [
+ 228:             Waypoint(-9.3, -9.0),
+ 229:             Waypoint(-9.3, -5.4),
+ 230:             Waypoint(-9.3, -1.0),
+ 231:             Waypoint(-9.3, 3.8),
+ 232:             Waypoint(-9.3, 9.0),
+ 233:             Waypoint(-5.0, 9.2),
+ 234:             Waypoint(-1.0, 9.2),
+ 235:             Waypoint(2.4, 9.0),
+ 236:             Waypoint(8.8, 9.0),
+ 237:             Waypoint(8.8, 4.8),
+ 238:             Waypoint(8.8, -1.8),
+ 239:             Waypoint(8.8, -9.0),
+ 240:             Waypoint(7.7, -9.25),
+ 241:             Waypoint(7.7, -5.0),
+ 242:             Waypoint(8.8, -5.0),
+ 243:             Waypoint(8.8, -9.0),
+ 244:             Waypoint(3.0, -9.25),
+ 245:             Waypoint(-2.5, -9.25),
+ 246:             Waypoint(-7.0, -9.15),
+ 247:             Waypoint(-9.3, -9.0),
+ 248:         ]
+ 249: 
+ 250:         # World-frame routes through the accessible rooms and corridor openings
+ 251:         # in slam_room.sdf. Points stay away from static walls and obstacles.
+ 252:         routes = {
+ 253:             "coverage": coverage_route,
+ 254:             "alternate": alternate_route,
+ 255:             "alternate_lower_wall": alternate_route + lower_wall_route,
+ 256:             "lower_wall": lower_wall_route,
+ 257:             "full_room_third": full_room_third_route,
+ 258:             "empty_featureless": empty_featureless_route,
+ 259:             "complex_v3_a": complex_v3_route_a,
+ 260:             "complex_v3_b": complex_v3_route_b,
+ 261:             "complex_v3_c": complex_v3_route_c,
+ 262:         }
+ 263:         self.route = routes.get(self.route_variant, coverage_route)
+ 264: 
+ 265:         self.odom: Odometry | None = None
+ 266:         self.goal_index = 0
+ 267:         self.publisher = self.create_publisher(Twist, "/cmd_vel", 10)
+ 268:         self.subscription = self.create_subscription(Odometry, "/odom", self.on_odom, 10)
+ 269:         self.timer = self.create_timer(0.1, self.on_timer)
+ 270:         self.get_logger().info(
+ 271:             f"Coverage route '{self.route_variant}' loaded with {len(self.route)} waypoints"
+ 272:         )
+ 273: 
+ 274:     def on_odom(self, msg: Odometry) -> None:
+ 275:         self.odom = msg
+ 276: 
+ 277:     def on_timer(self) -> None:
+ 278:         if self.odom is None:
+ 279:             return
+ 280:         if self.goal_index >= len(self.route):
+ 281:             self.publish_stop()
+ 282:             if self.loop:
+ 283:                 self.goal_index = 0
+ 284:             return
+ 285: 
+ 286:         pose = self.odom.pose.pose
+ 287:         world_x = self.start_x + pose.position.x
+ 288:         world_y = self.start_y + pose.position.y
+ 289:         yaw = yaw_from_quaternion(pose.orientation)
+ 290: 
+ 291:         goal = self.route[self.goal_index]
+ 292:         dx = goal.x - world_x
+ 293:         dy = goal.y - world_y
+ 294:         distance = math.hypot(dx, dy)
+ 295: 
+ 296:         if distance <= self.goal_tolerance:
+ 297:             self.get_logger().info(
+ 298:                 f"Reached waypoint {self.goal_index + 1}/{len(self.route)}: "
+ 299:                 f"({goal.x:.2f}, {goal.y:.2f})"
+ 300:             )
+ 301:             self.goal_index += 1
+ 302:             self.publish_stop()
+ 303:             return
+ 304: 
+ 305:         target_yaw = math.atan2(dy, dx)
+ 306:         heading_error = normalize_angle(target_yaw - yaw)
+ 307: 
+ 308:         msg = Twist()
+ 309:         if abs(heading_error) > 0.65:
+ 310:             msg.linear.x = 0.0
+ 311:         else:
+ 312:             heading_scale = max(0.25, 1.0 - abs(heading_error))
+ 313:             msg.linear.x = min(
+ 314:                 self.max_linear, self.linear_base + self.linear_gain * distance
+ 315:             ) * heading_scale
+ 316: 
+ 317:         msg.angular.z = max(
+ 318:             -self.max_angular,
+ 319:             min(self.max_angular, 1.8 * heading_error),
+ 320:         )
+ 321:         self.publisher.publish(msg)
+ 322: 
+ 323:     def publish_stop(self) -> None:
+ 324:         if not rclpy.ok():
+ 325:             return
+ 326:         self.publisher.publish(Twist())
+ 327: 
+ 328: 
+ 329: def main() -> None:
+ 330:     rclpy.init()
+ 331:     node = CoverageCommander()
+ 332:     try:
+ 333:         rclpy.spin(node)
+ 334:     except (KeyboardInterrupt, ExternalShutdownException):
+ 335:         pass
+ 336:     finally:
+ 337:         node.publish_stop()
+ 338:         node.destroy_node()
+ 339:         if rclpy.ok():
+ 340:             rclpy.shutdown()
+
+====================================================================================================
+
+ФАЙЛ: ros2_ws\src\lidar_slam_robot\lidar_slam_robot\ideal_scan_publisher.py
+----------------------------------------------------------------------------------------------------
+   1: import math
+   2: import random
+   3: import xml.etree.ElementTree as ET
+   4: from pathlib import Path
+   5: 
+   6: import rclpy
+   7: from ament_index_python.packages import get_package_share_directory
+   8: from nav_msgs.msg import Odometry
+   9: from rclpy.node import Node
+  10: from sensor_msgs.msg import LaserScan
+  11: 
+  12: 
+  13: def yaw_from_quaternion(q) -> float:
+  14:     return math.atan2(
+  15:         2.0 * (q.w * q.z + q.x * q.y),
+  16:         1.0 - 2.0 * (q.y * q.y + q.z * q.z),
+  17:     )
+  18: 
+  19: 
+  20: def parse_vector(text: str, count: int) -> list[float]:
+  21:     values = [float(part) for part in text.strip().split()]
+  22:     while len(values) < count:
+  23:         values.append(0.0)
+  24:     return values[:count]
+  25: 
+  26: 
+  27: def rotate_point(x: float, y: float, yaw: float) -> tuple[float, float]:
+  28:     c = math.cos(yaw)
+  29:     s = math.sin(yaw)
+  30:     return c * x - s * y, s * x + c * y
+  31: 
+  32: 
+  33: class IdealScanPublisher(Node):
+  34:     def __init__(self) -> None:
+  35:         super().__init__("ideal_scan_publisher")
+  36:         self.declare_parameter("world_path", "")
+  37:         self.declare_parameter("start_x", -8.2)
+  38:         self.declare_parameter("start_y", -8.2)
+  39:         self.declare_parameter("laser_x", 0.075)
+  40:         self.declare_parameter("laser_y", 0.0)
+  41:         self.declare_parameter("frame_id", "laser_frame")
+  42:         self.declare_parameter("samples", 360)
+  43:         self.declare_parameter("rate", 15.0)
+  44:         self.declare_parameter("range_min", 0.12)
+  45:         self.declare_parameter("range_max", 12.0)
+  46:         self.declare_parameter("range_noise_stddev", 0.025)
+  47:         self.declare_parameter("range_dropout_probability", 0.012)
+  48:         self.declare_parameter("pose_noise_stddev", 0.01)
+  49:         self.declare_parameter("yaw_noise_stddev", 0.003)
+  50: 
+  51:         world_path = str(self.get_parameter("world_path").value)
+  52:         if not world_path:
+  53:             pkg_share = Path(get_package_share_directory("lidar_slam_robot"))
+  54:             world_path = str(pkg_share / "worlds" / "slam_room.sdf")
+  55: 
+  56:         self.start_x = float(self.get_parameter("start_x").value)
+  57:         self.start_y = float(self.get_parameter("start_y").value)
+  58:         self.laser_x = float(self.get_parameter("laser_x").value)
+  59:         self.laser_y = float(self.get_parameter("laser_y").value)
+  60:         self.frame_id = str(self.get_parameter("frame_id").value)
+  61:         self.samples = int(self.get_parameter("samples").value)
+  62:         self.range_min = float(self.get_parameter("range_min").value)
+  63:         self.range_max = float(self.get_parameter("range_max").value)
+  64:         self.range_noise_stddev = float(self.get_parameter("range_noise_stddev").value)
+  65:         self.range_dropout_probability = float(self.get_parameter("range_dropout_probability").value)
+  66:         self.pose_noise_stddev = float(self.get_parameter("pose_noise_stddev").value)
+  67:         self.yaw_noise_stddev = float(self.get_parameter("yaw_noise_stddev").value)
+  68:         self.angle_min = -math.pi
+  69:         self.angle_max = math.pi
+  70:         self.angle_increment = (self.angle_max - self.angle_min) / float(self.samples - 1)
+  71:         self.rng = random.Random()
+  72: 
+  73:         self.segments: list[tuple[float, float, float, float]] = []
+  74:         self.load_world_obstacles(Path(world_path))
+  75: 
+  76:         self.last_odom: Odometry | None = None
+  77:         self.publisher = self.create_publisher(LaserScan, "/scan", 10)
+  78:         self.subscription = self.create_subscription(Odometry, "/odom", self.on_odom, 10)
+  79:         rate = max(float(self.get_parameter("rate").value), 1.0)
+  80:         self.timer = self.create_timer(1.0 / rate, self.on_timer)
+  81:         self.get_logger().info(f"Loaded {len(self.segments)} obstacle segments from {world_path}")
+  82: 
+  83:     def load_world_obstacles(self, world_path: Path) -> None:
+  84:         root = ET.parse(world_path).getroot()
+  85:         for model in root.findall(".//world/model"):
+  86:             model_name = model.attrib.get("name", "")
+  87:             if model_name in {"floor", "start_marker"}:
+  88:                 continue
+  89:             model_pose = parse_vector(model.findtext("pose", "0 0 0 0 0 0"), 6)
+  90:             for geom_parent in model.findall(".//collision"):
+  91:                 pose = parse_vector(geom_parent.findtext("pose", "0 0 0 0 0 0"), 6)
+  92:                 x = model_pose[0] + pose[0]
+  93:                 y = model_pose[1] + pose[1]
+  94:                 yaw = model_pose[5] + pose[5]
+  95:                 box = geom_parent.find("./geometry/box/size")
+  96:                 if box is not None:
+  97:                     sx, sy, _ = parse_vector(box.text or "", 3)
+  98:                     self.add_box(x, y, sx, sy, yaw)
+  99:                     continue
+ 100:                 cylinder = geom_parent.find("./geometry/cylinder/radius")
+ 101:                 if cylinder is not None:
+ 102:                     radius = float(cylinder.text or "0")
+ 103:                     self.add_circle(x, y, radius, 24)
+ 104: 
+ 105:     def add_box(self, cx: float, cy: float, sx: float, sy: float, yaw: float) -> None:
+ 106:         corners = [
+ 107:             (-sx / 2.0, -sy / 2.0),
+ 108:             (sx / 2.0, -sy / 2.0),
+ 109:             (sx / 2.0, sy / 2.0),
+ 110:             (-sx / 2.0, sy / 2.0),
+ 111:         ]
+ 112:         world = []
+ 113:         for x, y in corners:
+ 114:             rx, ry = rotate_point(x, y, yaw)
+ 115:             world.append((cx + rx, cy + ry))
+ 116:         for i in range(len(world)):
+ 117:             x1, y1 = world[i]
+ 118:             x2, y2 = world[(i + 1) % len(world)]
+ 119:             self.segments.append((x1, y1, x2, y2))
+ 120: 
+ 121:     def add_circle(self, cx: float, cy: float, radius: float, sides: int) -> None:
+ 122:         points = []
+ 123:         for i in range(sides):
+ 124:             angle = 2.0 * math.pi * i / sides
+ 125:             points.append((cx + radius * math.cos(angle), cy + radius * math.sin(angle)))
+ 126:         for i in range(sides):
+ 127:             x1, y1 = points[i]
+ 128:             x2, y2 = points[(i + 1) % sides]
+ 129:             self.segments.append((x1, y1, x2, y2))
+ 130: 
+ 131:     def on_odom(self, msg: Odometry) -> None:
+ 132:         self.last_odom = msg
+ 133: 
+ 134:     def on_timer(self) -> None:
+ 135:         if self.last_odom is None:
+ 136:             return
+ 137: 
+ 138:         pose = self.last_odom.pose.pose
+ 139:         robot_yaw = yaw_from_quaternion(pose.orientation) + self.rng.gauss(0.0, self.yaw_noise_stddev)
+ 140:         laser_dx, laser_dy = rotate_point(self.laser_x, self.laser_y, robot_yaw)
+ 141:         origin_x = self.start_x + pose.position.x + laser_dx + self.rng.gauss(0.0, self.pose_noise_stddev)
+ 142:         origin_y = self.start_y + pose.position.y + laser_dy + self.rng.gauss(0.0, self.pose_noise_stddev)
+ 143: 
+ 144:         scan = LaserScan()
+ 145:         scan.header.stamp = self.get_clock().now().to_msg()
+ 146:         scan.header.frame_id = self.frame_id
+ 147:         scan.angle_min = self.angle_min
+ 148:         scan.angle_max = self.angle_max
+ 149:         scan.angle_increment = self.angle_increment
+ 150:         scan.range_min = self.range_min
+ 151:         scan.range_max = self.range_max
+ 152:         scan.scan_time = 0.0
+ 153:         scan.time_increment = 0.0
+ 154: 
+ 155:         ranges = []
+ 156:         for i in range(self.samples):
+ 157:             angle = robot_yaw + self.angle_min + i * self.angle_increment
+ 158:             distance = self.cast_ray(origin_x, origin_y, math.cos(angle), math.sin(angle))
+ 159:             ranges.append(self.apply_sensor_noise(distance))
+ 160:         scan.ranges = ranges
+ 161:         self.publisher.publish(scan)
+ 162: 
+ 163:     def apply_sensor_noise(self, distance: float) -> float:
+ 164:         if self.range_dropout_probability > 0.0 and self.rng.random() < self.range_dropout_probability:
+ 165:             return self.range_max
+ 166:         if distance >= self.range_max:
+ 167:             return self.range_max
+ 168:         if self.range_noise_stddev > 0.0:
+ 169:             distance += self.rng.gauss(0.0, self.range_noise_stddev)
+ 170:         return min(max(distance, self.range_min), self.range_max)
+ 171: 
+ 172:     def cast_ray(self, ox: float, oy: float, dx: float, dy: float) -> float:
+ 173:         best = self.range_max
+ 174:         for x1, y1, x2, y2 in self.segments:
+ 175:             sx = x2 - x1
+ 176:             sy = y2 - y1
+ 177:             denom = dx * sy - dy * sx
+ 178:             if abs(denom) < 1e-9:
+ 179:                 continue
+ 180:             qx = x1 - ox
+ 181:             qy = y1 - oy
+ 182:             t = (qx * sy - qy * sx) / denom
+ 183:             u = (qx * dy - qy * dx) / denom
+ 184:             if t >= self.range_min and 0.0 <= u <= 1.0 and t < best:
+ 185:                 best = t
+ 186:         return best
+ 187: 
+ 188: 
+ 189: def main() -> None:
+ 190:     rclpy.init()
+ 191:     node = IdealScanPublisher()
+ 192:     try:
+ 193:         rclpy.spin(node)
+ 194:     except KeyboardInterrupt:
+ 195:         pass
+ 196:     finally:
+ 197:         node.destroy_node()
+ 198:         rclpy.shutdown()
+
+====================================================================================================
+
+ФАЙЛ: ros2_ws\src\lidar_slam_robot\lidar_slam_robot\keyboard_teleop.py
+----------------------------------------------------------------------------------------------------
+   1: import select
+   2: import sys
+   3: import termios
+   4: import tty
+   5: 
+   6: import rclpy
+   7: from geometry_msgs.msg import Twist
+   8: from rclpy.node import Node
+   9: 
+  10: 
+  11: HELP = """
+  12: Keyboard teleop for lidar_bot
+  13: 
+  14:   w / s        forward / backward
+  15:   a / d        turn left / right
+  16:   space or x   stop
+  17:   + / -        change linear speed
+  18:   [ / ]        change angular speed
+  19:   h            show help
+  20:   Ctrl+C       exit
+  21: """
+  22: 
+  23: 
+  24: class KeyboardTeleop(Node):
+  25:     def __init__(self) -> None:
+  26:         super().__init__("keyboard_teleop")
+  27:         self.publisher = self.create_publisher(Twist, "/cmd_vel", 10)
+  28:         self.timer = self.create_timer(0.1, self.publish_cmd)
+  29: 
+  30:         self.linear_speed = 0.30
+  31:         self.angular_speed = 0.90
+  32:         self.linear = 0.0
+  33:         self.angular = 0.0
+  34: 
+  35:         self.get_logger().info(HELP)
+  36: 
+  37:     def handle_key(self, key: str) -> None:
+  38:         if key == "w":
+  39:             self.linear = self.linear_speed
+  40:             self.angular = 0.0
+  41:         elif key == "s":
+  42:             self.linear = -self.linear_speed
+  43:             self.angular = 0.0
+  44:         elif key == "a":
+  45:             self.linear = 0.0
+  46:             self.angular = self.angular_speed
+  47:         elif key == "d":
+  48:             self.linear = 0.0
+  49:             self.angular = -self.angular_speed
+  50:         elif key in (" ", "x"):
+  51:             self.linear = 0.0
+  52:             self.angular = 0.0
+  53:         elif key in ("+", "="):
+  54:             self.linear_speed = min(self.linear_speed + 0.05, 1.0)
+  55:             self.get_logger().info(f"linear speed: {self.linear_speed:.2f} m/s")
+  56:         elif key in ("-", "_"):
+  57:             self.linear_speed = max(self.linear_speed - 0.05, 0.05)
+  58:             self.get_logger().info(f"linear speed: {self.linear_speed:.2f} m/s")
+  59:         elif key == "]":
+  60:             self.angular_speed = min(self.angular_speed + 0.10, 2.5)
+  61:             self.get_logger().info(f"angular speed: {self.angular_speed:.2f} rad/s")
+  62:         elif key == "[":
+  63:             self.angular_speed = max(self.angular_speed - 0.10, 0.10)
+  64:             self.get_logger().info(f"angular speed: {self.angular_speed:.2f} rad/s")
+  65:         elif key == "h":
+  66:             self.get_logger().info(HELP)
+  67: 
+  68:     def publish_cmd(self) -> None:
+  69:         msg = Twist()
+  70:         msg.linear.x = self.linear
+  71:         msg.angular.z = self.angular
+  72:         self.publisher.publish(msg)
+  73: 
+  74:     def stop(self) -> None:
+  75:         self.linear = 0.0
+  76:         self.angular = 0.0
+  77:         self.publish_cmd()
+  78: 
+  79: 
+  80: def read_key(timeout: float = 0.05) -> str:
+  81:     ready, _, _ = select.select([sys.stdin], [], [], timeout)
+  82:     if not ready:
+  83:         return ""
+  84:     return sys.stdin.read(1)
+  85: 
+  86: 
+  87: def main() -> None:
+  88:     if not sys.stdin.isatty():
+  89:         raise RuntimeError("keyboard_teleop must be run from an interactive terminal")
+  90: 
+  91:     rclpy.init()
+  92:     node = KeyboardTeleop()
+  93:     settings = termios.tcgetattr(sys.stdin)
+  94: 
+  95:     try:
+  96:         tty.setcbreak(sys.stdin.fileno())
+  97:         while rclpy.ok():
+  98:             key = read_key()
+  99:             if key == "\x03":
+ 100:                 break
+ 101:             if key:
+ 102:                 node.handle_key(key)
+ 103:             rclpy.spin_once(node, timeout_sec=0.01)
+ 104:     except KeyboardInterrupt:
+ 105:         pass
+ 106:     finally:
+ 107:         node.stop()
+ 108:         termios.tcsetattr(sys.stdin, termios.TCSADRAIN, settings)
+ 109:         node.destroy_node()
+ 110:         rclpy.shutdown()
+
+====================================================================================================
+
+ФАЙЛ: ros2_ws\src\lidar_slam_robot\lidar_slam_robot\odom_path_publisher.py
+----------------------------------------------------------------------------------------------------
+   1: from collections import deque
+   2: 
+   3: import rclpy
+   4: from geometry_msgs.msg import PoseStamped
+   5: from nav_msgs.msg import Odometry, Path
+   6: from rclpy.node import Node
+   7: 
+   8: 
+   9: class OdomPathPublisher(Node):
+  10:     def __init__(self) -> None:
+  11:         super().__init__("odom_path_publisher")
+  12:         self.declare_parameter("frame_id", "odom")
+  13:         self.declare_parameter("max_poses", 3000)
+  14:         self.frame_id = str(self.get_parameter("frame_id").value)
+  15:         max_poses = int(self.get_parameter("max_poses").value)
+  16:         self.poses: deque[PoseStamped] = deque(maxlen=max_poses)
+  17:         self.publisher = self.create_publisher(Path, "/robot_path", 10)
+  18:         self.subscription = self.create_subscription(Odometry, "/odom", self.on_odom, 10)
+  19: 
+  20:     def on_odom(self, msg: Odometry) -> None:
+  21:         pose = PoseStamped()
+  22:         pose.header.stamp = msg.header.stamp
+  23:         pose.header.frame_id = self.frame_id
+  24:         pose.pose = msg.pose.pose
+  25:         self.poses.append(pose)
+  26: 
+  27:         path = Path()
+  28:         path.header.stamp = msg.header.stamp
+  29:         path.header.frame_id = self.frame_id
+  30:         path.poses = list(self.poses)
+  31:         self.publisher.publish(path)
+  32: 
+  33: 
+  34: def main() -> None:
+  35:     rclpy.init()
+  36:     node = OdomPathPublisher()
+  37:     try:
+  38:         rclpy.spin(node)
+  39:     except KeyboardInterrupt:
+  40:         pass
+  41:     finally:
+  42:         node.destroy_node()
+  43:         rclpy.shutdown()
+  44: 
+
+====================================================================================================
+
+ФАЙЛ: ros2_ws\src\lidar_slam_robot\lidar_slam_robot\odom_to_tf.py
+----------------------------------------------------------------------------------------------------
+   1: import rclpy
+   2: from nav_msgs.msg import Odometry
+   3: from rclpy.node import Node
+   4: from tf2_ros import TransformBroadcaster
+   5: from geometry_msgs.msg import TransformStamped
+   6: 
+   7: 
+   8: class OdomToTf(Node):
+   9:     def __init__(self) -> None:
+  10:         super().__init__("odom_to_tf")
+  11:         self.declare_parameter("odom_topic", "/odom")
+  12:         self.declare_parameter("odom_frame", "odom")
+  13:         self.declare_parameter("base_frame", "base_link")
+  14: 
+  15:         self.odom_topic = str(self.get_parameter("odom_topic").value)
+  16:         self.odom_frame = str(self.get_parameter("odom_frame").value)
+  17:         self.base_frame = str(self.get_parameter("base_frame").value)
+  18:         self.last_stamp_ns = -1
+  19: 
+  20:         self.broadcaster = TransformBroadcaster(self)
+  21:         self.subscription = self.create_subscription(
+  22:             Odometry,
+  23:             self.odom_topic,
+  24:             self.handle_odom,
+  25:             20,
+  26:         )
+  27: 
+  28:     def handle_odom(self, msg: Odometry) -> None:
+  29:         stamp_ns = msg.header.stamp.sec * 1_000_000_000 + msg.header.stamp.nanosec
+  30:         if stamp_ns <= 0:
+  31:             stamp = self.get_clock().now().to_msg()
+  32:             stamp_ns = stamp.sec * 1_000_000_000 + stamp.nanosec
+  33:         else:
+  34:             stamp = msg.header.stamp
+  35: 
+  36:         # Gazebo -> ROS bridging may occasionally deliver odometry with a
+  37:         # repeated or older timestamp. TF rejects those updates and SLAM gets
+  38:         # stuck in a TF_OLD_DATA loop, so we simply drop out-of-order samples.
+  39:         if stamp_ns <= self.last_stamp_ns:
+  40:             return
+  41: 
+  42:         self.last_stamp_ns = stamp_ns
+  43:         transform = TransformStamped()
+  44:         transform.header.stamp = stamp
+  45:         transform.header.frame_id = self.odom_frame
+  46:         transform.child_frame_id = self.base_frame
+  47:         transform.transform.translation.x = msg.pose.pose.position.x
+  48:         transform.transform.translation.y = msg.pose.pose.position.y
+  49:         transform.transform.translation.z = msg.pose.pose.position.z
+  50:         transform.transform.rotation = msg.pose.pose.orientation
+  51:         self.broadcaster.sendTransform(transform)
+  52: 
+  53: 
+  54: def main() -> None:
+  55:     rclpy.init()
+  56:     node = OdomToTf()
+  57:     try:
+  58:         rclpy.spin(node)
+  59:     except KeyboardInterrupt:
+  60:         pass
+  61:     finally:
+  62:         node.destroy_node()
+  63:         rclpy.shutdown()
+  64: 
+  65: 
+  66: if __name__ == "__main__":
+  67:     main()
+
+====================================================================================================
+
+ФАЙЛ: ros2_ws\src\lidar_slam_robot\lidar_slam_robot\patrol_commander.py
+----------------------------------------------------------------------------------------------------
+   1: import math
+   2: from dataclasses import dataclass
+   3: 
+   4: import rclpy
+   5: from geometry_msgs.msg import Twist
+   6: from rclpy.node import Node
+   7: 
+   8: 
+   9: @dataclass(frozen=True)
+  10: class MotionStep:
+  11:     duration: float
+  12:     linear_x: float
+  13:     angular_z: float
+  14: 
+  15: 
+  16: class PatrolCommander(Node):
+  17:     def __init__(self) -> None:
+  18:         super().__init__("patrol_commander")
+  19:         self.publisher = self.create_publisher(Twist, "/cmd_vel", 10)
+  20:         self.timer_period = 0.1
+  21:         self.timer = self.create_timer(self.timer_period, self.on_timer)
+  22: 
+  23:         self.declare_parameter("loop", True)
+  24:         self.loop = bool(self.get_parameter("loop").value)
+  25: 
+  26:         # A simple route that covers most of the room and improves map closure.
+  27:         self.sequence = [
+  28:             MotionStep(10.0, 0.28, 0.0),
+  29:             MotionStep(3.8, 0.0, math.pi / 7.0),
+  30:             MotionStep(6.5, 0.26, 0.0),
+  31:             MotionStep(3.8, 0.0, math.pi / 7.0),
+  32:             MotionStep(10.0, 0.28, 0.0),
+  33:             MotionStep(3.8, 0.0, math.pi / 7.0),
+  34:             MotionStep(6.5, 0.26, 0.0),
+  35:             MotionStep(3.8, 0.0, math.pi / 7.0),
+  36:             MotionStep(7.0, 0.22, 0.0),
+  37:             MotionStep(3.0, 0.0, -math.pi / 6.0),
+  38:             MotionStep(5.0, 0.22, 0.0),
+  39:             MotionStep(3.0, 0.0, -math.pi / 6.0),
+  40:         ]
+  41:         self.step_index = 0
+  42:         self.step_elapsed = 0.0
+  43: 
+  44:     def on_timer(self) -> None:
+  45:         if not self.sequence:
+  46:             self.publish_stop()
+  47:             return
+  48: 
+  49:         current = self.sequence[self.step_index]
+  50:         msg = Twist()
+  51:         msg.linear.x = current.linear_x
+  52:         msg.angular.z = current.angular_z
+  53:         self.publisher.publish(msg)
+  54: 
+  55:         self.step_elapsed += self.timer_period
+  56:         if self.step_elapsed < current.duration:
+  57:             return
+  58: 
+  59:         self.step_elapsed = 0.0
+  60:         self.step_index += 1
+  61: 
+  62:         if self.step_index >= len(self.sequence):
+  63:             if self.loop:
+  64:                 self.step_index = 0
+  65:             else:
+  66:                 self.step_index = len(self.sequence) - 1
+  67:                 self.publish_stop()
+  68: 
+  69:     def publish_stop(self) -> None:
+  70:         self.publisher.publish(Twist())
+  71: 
+  72: 
+  73: def main() -> None:
+  74:     rclpy.init()
+  75:     node = PatrolCommander()
+  76:     try:
+  77:         rclpy.spin(node)
+  78:     except KeyboardInterrupt:
+  79:         pass
+  80:     finally:
+  81:         node.publish_stop()
+  82:         node.destroy_node()
+  83:         rclpy.shutdown()
+  84: 
+
+====================================================================================================
+

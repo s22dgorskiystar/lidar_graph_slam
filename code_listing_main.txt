@@ -1,0 +1,3045 @@
+﻿КРАТКИЙ ЛИСТИНГ ОСНОВНОГО КОДА LIDAR SLAM В GAZEBO + ROS2
+Сформировано: 2026-05-22 00:35:42
+Корень проекта: D:\lidar
+Количество файлов: 24
+Состав: ROS2 package metadata, launch/config, основные Python-ноды, модель робота и основные Gazebo-сцены.
+
+Содержание:
+ - README.md
+ - ros2_ws\src\lidar_slam_robot\package.xml
+ - ros2_ws\src\lidar_slam_robot\setup.py
+ - ros2_ws\src\lidar_slam_robot\setup.cfg
+ - ros2_ws\src\lidar_slam_robot\launch\sim_slam.launch.py
+ - ros2_ws\src\lidar_slam_robot\config\slam_toolbox.yaml
+ - ros2_ws\src\lidar_slam_robot\config\bridge.yaml
+ - ros2_ws\src\lidar_slam_robot\config\bridge_wsl_visual.yaml
+ - ros2_ws\src\lidar_slam_robot\config\slam_view.rviz
+ - ros2_ws\src\lidar_slam_robot\lidar_slam_robot\__init__.py
+ - ros2_ws\src\lidar_slam_robot\lidar_slam_robot\coverage_commander.py
+ - ros2_ws\src\lidar_slam_robot\lidar_slam_robot\ideal_scan_publisher.py
+ - ros2_ws\src\lidar_slam_robot\lidar_slam_robot\keyboard_teleop.py
+ - ros2_ws\src\lidar_slam_robot\lidar_slam_robot\odom_path_publisher.py
+ - ros2_ws\src\lidar_slam_robot\lidar_slam_robot\odom_to_tf.py
+ - ros2_ws\src\lidar_slam_robot\lidar_slam_robot\patrol_commander.py
+ - ros2_ws\src\lidar_slam_robot\urdf\lidar_bot.urdf
+ - ros2_ws\src\lidar_slam_robot\models\lidar_bot\model.config
+ - ros2_ws\src\lidar_slam_robot\models\lidar_bot\model.sdf
+ - ros2_ws\src\lidar_slam_robot\worlds\empty_room.sdf
+ - ros2_ws\src\lidar_slam_robot\worlds\obstacle_room.sdf
+ - ros2_ws\src\lidar_slam_robot\worlds\slam_room.sdf
+ - ros2_ws\src\lidar_slam_robot\worlds\slam_room_complex_v2.sdf
+ - ros2_ws\src\lidar_slam_robot\worlds\slam_room_complex_v3.sdf
+
+====================================================================================================
+
+ФАЙЛ: README.md
+----------------------------------------------------------------------------------------------------
+   1: # LiDAR SLAM Robot for Gazebo and ROS 2 Humble
+   2: 
+   3: Minimal training project for running a mobile robot with 2D LiDAR in Gazebo and ROS 2 Humble.
+   4: 
+   5: ## Project Layout
+   6: 
+   7: ```text
+   8: ros2_ws/
+   9:   src/
+  10:     lidar_slam_robot/
+  11:       config/      # bridge, SLAM Toolbox, RViz
+  12:       launch/      # Gazebo + SLAM launch
+  13:       models/      # robot SDF model
+  14:       worlds/      # room SDF world
+  15:       lidar_slam_robot/
+  16:         keyboard_teleop.py
+  17:         odom_to_tf.py
+  18:         patrol_commander.py
+  19: scripts/
+  20:   build_wsl.sh
+  21:   run_sim_wsl.sh
+  22:   run_fast_wsl.sh
+  23:   run_teleop_wsl.sh
+  24:   save_map_wsl.sh
+  25:   start_win_gz_empty.ps1
+  26:   start_win_gz_project.ps1
+  27:   start_win_gz_project_with_teleop.ps1
+  28:   stop_win_gz.ps1
+  29: ```
+  30: 
+  31: ## Ubuntu VM Quick Start
+  32: 
+  33: For the most stable Gazebo GUI and SLAM behavior, run this project inside an Ubuntu 22.04 VM and keep the project on the VM disk, for example in `~/lidar`, not on a shared Windows mount.
+  34: 
+  35: Recommended VM baseline:
+  36: 
+  37: ```text
+  38: Ubuntu 22.04 Desktop
+  39: 4 vCPU
+  40: 8 GB RAM
+  41: 60+ GB disk
+  42: 3D acceleration enabled
+  43: ```
+  44: 
+  45: Inside Ubuntu:
+  46: 
+  47: ```bash
+  48: cd ~/lidar
+  49: ./scripts/install_ubuntu_vm_deps.sh
+  50: source /opt/ros/humble/setup.bash
+  51: ./scripts/build_linux.sh
+  52: ```
+  53: 
+  54: ## Linux Requirements
+  55: 
+  56: Tested with Ubuntu 22.04, ROS 2 Humble and Gazebo through `ros_gz`.
+  57: 
+  58: ```bash
+  59: sudo apt update
+  60: sudo apt install -y \
+  61:   ros-humble-ros-gz \
+  62:   ros-humble-slam-toolbox \
+  63:   ros-humble-rviz2 \
+  64:   ros-humble-nav2-map-server \
+  65:   python3-colcon-common-extensions
+  66: ```
+  67: 
+  68: ## Build
+  69: 
+  70: From Ubuntu VM or native Linux:
+  71: 
+  72: ```bash
+  73: cd ~/lidar
+  74: ./scripts/build_linux.sh
+  75: ```
+  76: 
+  77: From PowerShell into a Linux shell:
+  78: 
+  79: ```powershell
+  80: wsl.exe -- bash -lc "cd /mnt/d/lidar && ./scripts/build_wsl.sh"
+  81: ```
+  82: 
+  83: ## Run Simulation
+  84: 
+  85: From Ubuntu VM or native Linux:
+  86: 
+  87: ```bash
+  88: cd ~/lidar
+  89: ./scripts/run_sim_linux.sh
+  90: ```
+  91: 
+  92: Existing WSL entrypoint:
+  93: 
+  94: ```bash
+  95: cd /mnt/d/lidar
+  96: ./scripts/run_sim_wsl.sh
+  97: ```
+  98: 
+  99: Useful options:
+ 100: 
+ 101: ```bash
+ 102: ./scripts/run_sim_linux.sh use_rviz:=true
+ 103: ./scripts/run_sim_linux.sh use_slam:=false
+ 104: ./scripts/run_sim_linux.sh autostart_drive:=true
+ 105: ./scripts/run_sim_linux.sh gz_args:="-r -s" use_rviz:=false
+ 106: ```
+ 107: 
+ 108: For the highest Gazebo FPS while driving manually:
+ 109: 
+ 110: ```bash
+ 111: ./scripts/run_fast_linux.sh
+ 112: ```
+ 113: 
+ 114: This disables RViz and SLAM, but keeps Gazebo, the robot, odometry, LiDAR bridge and `/cmd_vel` control.
+ 115: 
+ 116: The default LiDAR profile uses `20` horizontal rays at `30 Hz`.
+ 117: Increase these values in `ros2_ws/src/lidar_slam_robot/models/lidar_bot/model.sdf` only if FPS is acceptable.
+ 118: 
+ 119: ## Keyboard Control
+ 120: 
+ 121: Run the simulation in one terminal. In a second Ubuntu terminal run:
+ 122: 
+ 123: ```bash
+ 124: cd ~/lidar
+ 125: ./scripts/run_teleop_linux.sh
+ 126: ```
+ 127: 
+ 128: Controls:
+ 129: 
+ 130: ```text
+ 131: w / s        forward / backward
+ 132: a / d        turn left / right
+ 133: space or x   stop
+ 134: + / -        change linear speed
+ 135: [ / ]        change angular speed
+ 136: h            show help
+ 137: Ctrl+C       exit
+ 138: ```
+ 139: 
+ 140: Do not start the teleop node together with `autostart_drive:=true`, because both nodes publish to `/cmd_vel`.
+ 141: 
+ 142: ## Save Map
+ 143: 
+ 144: After SLAM is running:
+ 145: 
+ 146: ```bash
+ 147: cd ~/lidar
+ 148: ./scripts/save_map_linux.sh
+ 149: ```
+ 150: 
+ 151: The map is saved to `results/maps/`.
+ 152: 
+ 153: ## Scenario Data Collection
+ 154: 
+ 155: Three Gazebo scenarios are available for repeatable SLAM experiments:
+ 156: 
+ 157: - `empty` - 20 x 20 m empty room with external walls only.
+ 158: - `obstacle` - same room with separate boxes and columns.
+ 159: - `complex` - room with internal partitions and obstacles.
+ 160: 
+ 161: Run a scenario and save the resulting SLAM map:
+ 162: 
+ 163: ```bash
+ 164: cd ~/lidar
+ 165: ./scripts/run_wsl_slam_scenario_map.sh empty 180
+ 166: ./scripts/run_wsl_slam_scenario_map.sh obstacle 180
+ 167: ./scripts/run_wsl_slam_scenario_map.sh complex 300
+ 168: ```
+ 169: 
+ 170: The first argument selects the room, the second argument sets experiment duration in seconds.
+ 171: For each run the script starts the waypoint route controller, records experimental ROS topics
+ 172: to `results/bags/`, writes run metadata to `results/metadata/`, and saves the final map to
+ 173: `results/maps/` with the scenario name in the file prefix.
+ 174: 
+ 175: ## Native Windows Gazebo Test
+ 176: 
+ 177: This project also includes a separate native Windows `gz-sim` test environment in `D:\lidar\.win-gz`.
+ 178: It is only for checking whether Gazebo GUI behaves better on Windows than under WSLg.
+ 179: 
+ 180: Start the built-in empty world on Windows:
+ 181: 
+ 182: ```powershell
+ 183: powershell -ExecutionPolicy Bypass -File D:\lidar\scripts\start_win_gz_empty.ps1
+ 184: ```
+ 185: 
+ 186: Start your project world with the room and embedded `lidar_bot` on Windows:
+ 187: 
+ 188: ```powershell
+ 189: powershell -ExecutionPolicy Bypass -File D:\lidar\scripts\start_win_gz_project.ps1
+ 190: ```
+ 191: 
+ 192: Start the same world together with keyboard control:
+ 193: 
+ 194: ```powershell
+ 195: powershell -ExecutionPolicy Bypass -File D:\lidar\scripts\start_win_gz_project_with_teleop.ps1
+ 196: ```
+ 197: 
+ 198: Save a report-ready robot trajectory from Gazebo odometry:
+ 199: 
+ 200: ```powershell
+ 201: powershell -ExecutionPolicy Bypass -File D:\lidar\scripts\save_win_gz_trajectory.ps1 -DurationSec 30
+ 202: ```
+ 203: 
+ 204: Move the robot while the script is recording. The output files are saved to `D:\lidar\results\trajectory`:
+ 205: 
+ 206: - `trajectory_*.csv` contains odometry coordinates.
+ 207: - `trajectory_*.svg` contains the trajectory line.
+ 208: - `trajectory_*_map.svg` contains the top-down room map with walls, objects and the robot trajectory.
+ 209: 
+ 210: Stop all native Windows Gazebo processes:
+ 211: 
+ 212: ```powershell
+ 213: powershell -ExecutionPolicy Bypass -File D:\lidar\scripts\stop_win_gz.ps1
+ 214: ```
+
+====================================================================================================
+
+ФАЙЛ: ros2_ws\src\lidar_slam_robot\package.xml
+----------------------------------------------------------------------------------------------------
+   1: <?xml version="1.0"?>
+   2: <package format="3">
+   3:   <name>lidar_slam_robot</name>
+   4:   <version>0.1.0</version>
+   5:   <description>2D LiDAR SLAM robot simulation in Gazebo for a course project.</description>
+   6:   <maintainer email="student@example.com">Student</maintainer>
+   7:   <license>MIT</license>
+   8: 
+   9:   <buildtool_depend>ament_python</buildtool_depend>
+  10: 
+  11:   <depend>ament_index_python</depend>
+  12:   <depend>geometry_msgs</depend>
+  13:   <depend>launch</depend>
+  14:   <depend>launch_ros</depend>
+  15:   <depend>nav_msgs</depend>
+  16:   <depend>rclpy</depend>
+  17:   <depend>robot_state_publisher</depend>
+  18:   <depend>rosgraph_msgs</depend>
+  19:   <depend>ros_gz_bridge</depend>
+  20:   <depend>ros_gz_sim</depend>
+  21:   <depend>sensor_msgs</depend>
+  22:   <depend>slam_toolbox</depend>
+  23:   <depend>tf2_ros</depend>
+  24:   <depend>rviz2</depend>
+  25: 
+  26:   <export>
+  27:     <build_type>ament_python</build_type>
+  28:   </export>
+  29: </package>
+
+====================================================================================================
+
+ФАЙЛ: ros2_ws\src\lidar_slam_robot\setup.py
+----------------------------------------------------------------------------------------------------
+   1: from glob import glob
+   2: import os
+   3: 
+   4: from setuptools import setup
+   5: 
+   6: 
+   7: package_name = "lidar_slam_robot"
+   8: 
+   9: 
+  10: def package_files(directory):
+  11:     paths = []
+  12:     for path, _, filenames in os.walk(directory):
+  13:         if filenames:
+  14:             paths.append((os.path.join("share", package_name, path), [os.path.join(path, f) for f in filenames]))
+  15:     return paths
+  16: 
+  17: 
+  18: data_files = [
+  19:     ("share/ament_index/resource_index/packages", ["resource/" + package_name]),
+  20:     ("share/" + package_name, ["package.xml"]),
+  21: ]
+  22: 
+  23: for folder in ["launch", "config", "worlds", "models", "urdf"]:
+  24:     data_files.extend(package_files(folder))
+  25: 
+  26: 
+  27: setup(
+  28:     name=package_name,
+  29:     version="0.1.0",
+  30:     packages=[package_name],
+  31:     data_files=data_files,
+  32:     install_requires=["setuptools"],
+  33:     zip_safe=True,
+  34:     maintainer="Student",
+  35:     maintainer_email="student@example.com",
+  36:     description="2D LiDAR SLAM robot simulation in Gazebo.",
+  37:     license="MIT",
+  38:     tests_require=["pytest"],
+  39:     entry_points={
+  40:         "console_scripts": [
+  41:             "patrol_commander = lidar_slam_robot.patrol_commander:main",
+  42:             "odom_to_tf = lidar_slam_robot.odom_to_tf:main",
+  43:             "keyboard_teleop = lidar_slam_robot.keyboard_teleop:main",
+  44:             "ideal_scan_publisher = lidar_slam_robot.ideal_scan_publisher:main",
+  45:             "coverage_commander = lidar_slam_robot.coverage_commander:main",
+  46:             "odom_path_publisher = lidar_slam_robot.odom_path_publisher:main",
+  47:         ],
+  48:     },
+  49: )
+
+====================================================================================================
+
+ФАЙЛ: ros2_ws\src\lidar_slam_robot\setup.cfg
+----------------------------------------------------------------------------------------------------
+   1: [develop]
+   2: script_dir=$base/lib/lidar_slam_robot
+   3: 
+   4: [install]
+   5: install_scripts=$base/lib/lidar_slam_robot
+   6: 
+
+====================================================================================================
+
+ФАЙЛ: ros2_ws\src\lidar_slam_robot\launch\sim_slam.launch.py
+----------------------------------------------------------------------------------------------------
+   1: from pathlib import Path
+   2: 
+   3: from ament_index_python.packages import get_package_share_directory
+   4: from launch import LaunchDescription
+   5: from launch.actions import DeclareLaunchArgument, IncludeLaunchDescription, SetEnvironmentVariable, TimerAction
+   6: from launch.conditions import IfCondition
+   7: from launch.launch_description_sources import PythonLaunchDescriptionSource
+   8: from launch.substitutions import LaunchConfiguration
+   9: from launch_ros.actions import Node
+  10: 
+  11: 
+  12: def generate_launch_description():
+  13:     pkg_share = Path(get_package_share_directory("lidar_slam_robot"))
+  14:     ros_gz_sim_share = Path(get_package_share_directory("ros_gz_sim"))
+  15: 
+  16:     default_world_path = pkg_share / "worlds" / "slam_room.sdf"
+  17:     model_path = pkg_share / "models" / "lidar_bot" / "model.sdf"
+  18:     urdf_path = pkg_share / "urdf" / "lidar_bot.urdf"
+  19:     bridge_path = pkg_share / "config" / "bridge.yaml"
+  20:     rviz_config_path = pkg_share / "config" / "slam_view.rviz"
+  21: 
+  22:     robot_description = urdf_path.read_text(encoding="utf-8")
+  23:     slam_parameters = {
+  24:         "use_sim_time": True,
+  25:         "mode": "mapping",
+  26:         "map_frame": "map",
+  27:         "odom_frame": "odom",
+  28:         "base_frame": "base_link",
+  29:         "scan_topic": "/scan",
+  30:         "resolution": 0.05,
+  31:         "max_laser_range": 10.0,
+  32:         "minimum_time_interval": 0.2,
+  33:         "transform_publish_period": 0.05,
+  34:         "map_update_interval": 2.0,
+  35:         "use_scan_matching": True,
+  36:         "use_scan_barycenter": True,
+  37:         "minimum_travel_distance": 0.10,
+  38:         "minimum_travel_heading": 0.10,
+  39:         "scan_buffer_size": 20,
+  40:         "scan_buffer_maximum_scan_distance": 12.0,
+  41:         "link_match_minimum_response_fine": 0.1,
+  42:         "loop_search_maximum_distance": 4.0,
+  43:         "do_loop_closing": True,
+  44:     }
+  45: 
+  46:     use_rviz = LaunchConfiguration("use_rviz")
+  47:     use_slam = LaunchConfiguration("use_slam")
+  48:     autostart_drive = LaunchConfiguration("autostart_drive")
+  49:     gz_args = LaunchConfiguration("gz_args")
+  50:     bridge_config = LaunchConfiguration("bridge_config")
+  51:     world = LaunchConfiguration("world")
+  52: 
+  53:     gazebo = IncludeLaunchDescription(
+  54:         PythonLaunchDescriptionSource(str(ros_gz_sim_share / "launch" / "gz_sim.launch.py")),
+  55:         launch_arguments={"gz_args": [gz_args, " ", world]}.items(),
+  56:     )
+  57: 
+  58:     spawn_robot = Node(
+  59:         package="ros_gz_sim",
+  60:         executable="create",
+  61:         arguments=[
+  62:             "-world",
+  63:             "slam_room",
+  64:             "-name",
+  65:             "lidar_bot",
+  66:             "-x",
+  67:             "-8.2",
+  68:             "-y",
+  69:             "-8.2",
+  70:             "-z",
+  71:             "0.20",
+  72:             "-file",
+  73:             str(model_path),
+  74:         ],
+  75:         output="screen",
+  76:     )
+  77: 
+  78:     robot_state_publisher = Node(
+  79:         package="robot_state_publisher",
+  80:         executable="robot_state_publisher",
+  81:         parameters=[
+  82:             {"robot_description": robot_description},
+  83:             {"use_sim_time": True},
+  84:         ],
+  85:         output="screen",
+  86:     )
+  87: 
+  88:     bridge = Node(
+  89:         package="ros_gz_bridge",
+  90:         executable="parameter_bridge",
+  91:         parameters=[{"config_file": bridge_config, "use_sim_time": True}],
+  92:         output="screen",
+  93:     )
+  94: 
+  95:     odom_to_tf = Node(
+  96:         package="lidar_slam_robot",
+  97:         executable="odom_to_tf",
+  98:         parameters=[{"use_sim_time": True}],
+  99:         output="screen",
+ 100:     )
+ 101: 
+ 102:     laser_frame_alias = Node(
+ 103:         package="tf2_ros",
+ 104:         executable="static_transform_publisher",
+ 105:         arguments=[
+ 106:             "0", "0", "0",
+ 107:             "0", "0", "0",
+ 108:             "laser_frame",
+ 109:             "lidar_bot/laser_frame/lidar",
+ 110:         ],
+ 111:         output="screen",
+ 112:     )
+ 113: 
+ 114:     slam_toolbox = Node(
+ 115:         package="slam_toolbox",
+ 116:         executable="async_slam_toolbox_node",
+ 117:         name="slam_toolbox",
+ 118:         condition=IfCondition(use_slam),
+ 119:         parameters=[slam_parameters],
+ 120:         output="screen",
+ 121:     )
+ 122: 
+ 123:     patrol_commander = Node(
+ 124:         package="lidar_slam_robot",
+ 125:         executable="patrol_commander",
+ 126:         condition=IfCondition(autostart_drive),
+ 127:         parameters=[{"use_sim_time": True}],
+ 128:         output="screen",
+ 129:     )
+ 130: 
+ 131:     rviz = Node(
+ 132:         package="rviz2",
+ 133:         executable="rviz2",
+ 134:         arguments=["-d", str(rviz_config_path)],
+ 135:         parameters=[{"use_sim_time": True}],
+ 136:         condition=IfCondition(use_rviz),
+ 137:         output="screen",
+ 138:     )
+ 139: 
+ 140:     return LaunchDescription([
+ 141:         DeclareLaunchArgument("use_rviz", default_value="false"),
+ 142:         DeclareLaunchArgument("use_slam", default_value="true"),
+ 143:         DeclareLaunchArgument("autostart_drive", default_value="false"),
+ 144:         DeclareLaunchArgument("gz_args", default_value="-r"),
+ 145:         DeclareLaunchArgument("bridge_config", default_value=str(bridge_path)),
+ 146:         DeclareLaunchArgument("world", default_value=str(default_world_path)),
+ 147:         SetEnvironmentVariable("GZ_SIM_RESOURCE_PATH", str(pkg_share / "models")),
+ 148:         gazebo,
+ 149:         robot_state_publisher,
+ 150:         bridge,
+ 151:         odom_to_tf,
+ 152:         TimerAction(period=3.0, actions=[spawn_robot]),
+ 153:         TimerAction(period=4.0, actions=[laser_frame_alias]),
+ 154:         TimerAction(period=7.0, actions=[slam_toolbox]),
+ 155:         TimerAction(period=6.0, actions=[patrol_commander]),
+ 156:         TimerAction(period=5.0, actions=[rviz]),
+ 157:     ])
+
+====================================================================================================
+
+ФАЙЛ: ros2_ws\src\lidar_slam_robot\config\slam_toolbox.yaml
+----------------------------------------------------------------------------------------------------
+   1: slam_toolbox:
+   2:   ros__parameters:
+   3:     use_sim_time: true
+   4:     mode: mapping
+   5:     map_frame: map
+   6:     odom_frame: odom
+   7:     base_frame: base_link
+   8:     scan_topic: /scan
+   9: 
+  10:     resolution: 0.05
+  11:     max_laser_range: 10.0
+  12:     minimum_time_interval: 0.2
+  13:     transform_publish_period: 0.05
+  14:     map_update_interval: 2.0
+  15: 
+  16:     use_scan_matching: true
+  17:     use_scan_barycenter: true
+  18:     minimum_travel_distance: 0.10
+  19:     minimum_travel_heading: 0.10
+  20:     scan_buffer_size: 20
+  21:     scan_buffer_maximum_scan_distance: 12.0
+  22:     link_match_minimum_response_fine: 0.1
+  23:     loop_search_maximum_distance: 4.0
+  24:     do_loop_closing: true
+  25: 
+
+====================================================================================================
+
+ФАЙЛ: ros2_ws\src\lidar_slam_robot\config\bridge.yaml
+----------------------------------------------------------------------------------------------------
+   1: - ros_topic_name: /clock
+   2:   gz_topic_name: /clock
+   3:   ros_type_name: rosgraph_msgs/msg/Clock
+   4:   gz_type_name: ignition.msgs.Clock
+   5:   direction: GZ_TO_ROS
+   6: 
+   7: - ros_topic_name: /scan
+   8:   gz_topic_name: /scan
+   9:   ros_type_name: sensor_msgs/msg/LaserScan
+  10:   gz_type_name: ignition.msgs.LaserScan
+  11:   direction: GZ_TO_ROS
+  12: 
+  13: - ros_topic_name: /cmd_vel
+  14:   gz_topic_name: /cmd_vel
+  15:   ros_type_name: geometry_msgs/msg/Twist
+  16:   gz_type_name: ignition.msgs.Twist
+  17:   direction: ROS_TO_GZ
+  18: 
+  19: - ros_topic_name: /odom
+  20:   gz_topic_name: /odom
+  21:   ros_type_name: nav_msgs/msg/Odometry
+  22:   gz_type_name: ignition.msgs.Odometry
+  23:   direction: GZ_TO_ROS
+  24: 
+  25: - ros_topic_name: /camera/image
+  26:   gz_topic_name: /camera/image
+  27:   ros_type_name: sensor_msgs/msg/Image
+  28:   gz_type_name: ignition.msgs.Image
+  29:   direction: GZ_TO_ROS
+  30: 
+  31: - ros_topic_name: /camera/camera_info
+  32:   gz_topic_name: /camera/camera_info
+  33:   ros_type_name: sensor_msgs/msg/CameraInfo
+  34:   gz_type_name: ignition.msgs.CameraInfo
+  35:   direction: GZ_TO_ROS
+
+====================================================================================================
+
+ФАЙЛ: ros2_ws\src\lidar_slam_robot\config\bridge_wsl_visual.yaml
+----------------------------------------------------------------------------------------------------
+   1: - ros_topic_name: /clock
+   2:   gz_topic_name: /clock
+   3:   ros_type_name: rosgraph_msgs/msg/Clock
+   4:   gz_type_name: ignition.msgs.Clock
+   5:   direction: GZ_TO_ROS
+   6: 
+   7: - ros_topic_name: /cmd_vel
+   8:   gz_topic_name: /cmd_vel
+   9:   ros_type_name: geometry_msgs/msg/Twist
+  10:   gz_type_name: ignition.msgs.Twist
+  11:   direction: ROS_TO_GZ
+  12: 
+  13: - ros_topic_name: /odom
+  14:   gz_topic_name: /odom
+  15:   ros_type_name: nav_msgs/msg/Odometry
+  16:   gz_type_name: ignition.msgs.Odometry
+  17:   direction: GZ_TO_ROS
+
+====================================================================================================
+
+ФАЙЛ: ros2_ws\src\lidar_slam_robot\config\slam_view.rviz
+----------------------------------------------------------------------------------------------------
+   1: Panels:
+   2:   - Class: rviz_common/Displays
+   3:     Name: Displays
+   4:   - Class: rviz_common/Views
+   5:     Name: Views
+   6: Visualization Manager:
+   7:   Class: ""
+   8:   Displays:
+   9:     - Class: rviz_default_plugins/Grid
+  10:       Enabled: true
+  11:       Name: Grid
+  12:       Plane: XY
+  13:       Plane Cell Count: 40
+  14:       Reference Frame: map
+  15:     - Class: rviz_default_plugins/Map
+  16:       Enabled: true
+  17:       Name: SLAM Map
+  18:       Alpha: 0.85
+  19:       Topic:
+  20:         Value: /map
+  21:     - Class: rviz_default_plugins/LaserScan
+  22:       Enabled: true
+  23:       Name: LiDAR Scan
+  24:       Topic:
+  25:         Value: /scan
+  26:       Size (m): 0.04
+  27:       Style: Flat Squares
+  28:       Color: 255; 40; 40
+  29:     - Class: rviz_default_plugins/Path
+  30:       Enabled: true
+  31:       Name: Robot Path
+  32:       Topic:
+  33:         Value: /robot_path
+  34:       Line Style: Lines
+  35:       Line Width: 0.06
+  36:       Color: 35; 130; 255
+  37:     - Class: rviz_default_plugins/TF
+  38:       Enabled: true
+  39:       Name: TF
+  40:       Show Axes: true
+  41:       Show Names: false
+  42:     - Class: rviz_default_plugins/RobotModel
+  43:       Enabled: true
+  44:       Name: Robot Model
+  45:       Description Topic:
+  46:         Value: /robot_description
+  47:   Enabled: true
+  48:   Global Options:
+  49:     Background Color: 36; 38; 42
+  50:     Fixed Frame: map
+  51:     Frame Rate: 20
+  52:   Name: root
+  53:   Tools:
+  54:     - Class: rviz_default_plugins/Interact
+  55:     - Class: rviz_default_plugins/MoveCamera
+  56:     - Class: rviz_default_plugins/Select
+  57:   Views:
+  58:     Current:
+  59:       Class: rviz_default_plugins/TopDownOrtho
+  60:       Name: Top Down
+  61:       Scale: 24
+  62:       Target Frame: map
+  63:       X: 0
+  64:       Y: 0
+
+====================================================================================================
+
+ФАЙЛ: ros2_ws\src\lidar_slam_robot\lidar_slam_robot\__init__.py
+----------------------------------------------------------------------------------------------------
+   1: 
+
+====================================================================================================
+
+ФАЙЛ: ros2_ws\src\lidar_slam_robot\lidar_slam_robot\coverage_commander.py
+----------------------------------------------------------------------------------------------------
+   1: import math
+   2: from dataclasses import dataclass
+   3: 
+   4: import rclpy
+   5: from geometry_msgs.msg import Twist
+   6: from nav_msgs.msg import Odometry
+   7: from rclpy.node import Node
+   8: from rclpy.executors import ExternalShutdownException
+   9: 
+  10: 
+  11: @dataclass(frozen=True)
+  12: class Waypoint:
+  13:     x: float
+  14:     y: float
+  15: 
+  16: 
+  17: def normalize_angle(angle: float) -> float:
+  18:     while angle > math.pi:
+  19:         angle -= 2.0 * math.pi
+  20:     while angle < -math.pi:
+  21:         angle += 2.0 * math.pi
+  22:     return angle
+  23: 
+  24: 
+  25: def yaw_from_quaternion(q) -> float:
+  26:     return math.atan2(
+  27:         2.0 * (q.w * q.z + q.x * q.y),
+  28:         1.0 - 2.0 * (q.y * q.y + q.z * q.z),
+  29:     )
+  30: 
+  31: 
+  32: class CoverageCommander(Node):
+  33:     def __init__(self) -> None:
+  34:         super().__init__("coverage_commander")
+  35:         self.declare_parameter("start_x", -8.2)
+  36:         self.declare_parameter("start_y", -8.2)
+  37:         self.declare_parameter("goal_tolerance", 0.35)
+  38:         self.declare_parameter("max_linear", 0.38)
+  39:         self.declare_parameter("max_angular", 1.15)
+  40:         self.declare_parameter("linear_base", 0.16)
+  41:         self.declare_parameter("linear_gain", 0.24)
+  42:         self.declare_parameter("loop", False)
+  43:         self.declare_parameter("route_variant", "coverage")
+  44: 
+  45:         self.start_x = float(self.get_parameter("start_x").value)
+  46:         self.start_y = float(self.get_parameter("start_y").value)
+  47:         self.goal_tolerance = float(self.get_parameter("goal_tolerance").value)
+  48:         self.max_linear = float(self.get_parameter("max_linear").value)
+  49:         self.max_angular = float(self.get_parameter("max_angular").value)
+  50:         self.linear_base = float(self.get_parameter("linear_base").value)
+  51:         self.linear_gain = float(self.get_parameter("linear_gain").value)
+  52:         self.loop = bool(self.get_parameter("loop").value)
+  53:         self.route_variant = str(self.get_parameter("route_variant").value)
+  54: 
+  55:         coverage_route = [
+  56:             Waypoint(-8.8, -8.2),
+  57:             Waypoint(-8.8, -5.6),
+  58:             Waypoint(-8.8, -2.0),
+  59:             Waypoint(-8.7, 1.6),
+  60:             Waypoint(-8.6, 8.5),
+  61:             Waypoint(-5.8, 8.5),
+  62:             Waypoint(-2.0, 7.8),
+  63:             Waypoint(-2.0, 3.0),
+  64:             Waypoint(-1.0, 1.8),
+  65:             Waypoint(2.0, 1.8),
+  66:             Waypoint(2.0, -2.2),
+  67:             Waypoint(2.0, -7.8),
+  68:             Waypoint(5.0, -7.8),
+  69:             Waypoint(8.4, -7.4),
+  70:             Waypoint(8.5, -2.2),
+  71:             Waypoint(8.7, 1.8),
+  72:             Waypoint(8.8, 4.6),
+  73:             Waypoint(8.8, 8.6),
+  74:             Waypoint(6.0, 8.6),
+  75:             Waypoint(4.0, 9.25),
+  76:             Waypoint(2.2, 8.9),
+  77:             Waypoint(2.2, 5.8),
+  78:             Waypoint(8.8, 5.8),
+  79:             Waypoint(8.8, 2.0),
+  80:             Waypoint(2.0, 2.0),
+  81:             Waypoint(-1.5, 2.0),
+  82:             Waypoint(-5.5, 2.0),
+  83:             Waypoint(-8.7, 2.0),
+  84:         ]
+  85: 
+  86:         alternate_route = [
+  87:             Waypoint(-8.7, -7.8),
+  88:             Waypoint(-8.7, -3.0),
+  89:             Waypoint(-8.7, 2.0),
+  90:             Waypoint(-5.5, 2.0),
+  91:             Waypoint(-1.5, 2.0),
+  92:             Waypoint(2.0, 2.0),
+  93:             Waypoint(8.8, 2.0),
+  94:             Waypoint(8.8, 5.8),
+  95:             Waypoint(2.2, 5.8),
+  96:             Waypoint(2.2, 8.2),
+  97:             Waypoint(4.0, 9.25),
+  98:             Waypoint(6.0, 8.6),
+  99:             Waypoint(8.8, 8.6),
+ 100:             Waypoint(8.8, 4.6),
+ 101:             Waypoint(8.7, 1.8),
+ 102:             Waypoint(8.5, -2.2),
+ 103:             Waypoint(8.4, -7.4),
+ 104:             Waypoint(5.0, -7.8),
+ 105:             Waypoint(2.0, -7.8),
+ 106:             Waypoint(2.0, -2.2),
+ 107:             Waypoint(2.0, 1.8),
+ 108:             Waypoint(-1.0, 1.8),
+ 109:             Waypoint(-2.0, 3.0),
+ 110:             Waypoint(-2.0, 7.8),
+ 111:             Waypoint(-5.8, 8.5),
+ 112:             Waypoint(-8.6, 8.5),
+ 113:             Waypoint(-8.7, 1.6),
+ 114:             Waypoint(-8.8, -2.0),
+ 115:             Waypoint(-8.8, -5.6),
+ 116:             Waypoint(-8.8, -8.2),
+ 117:         ]
+ 118: 
+ 119:         lower_wall_route = [
+ 120:             Waypoint(-8.8, -8.6),
+ 121:             Waypoint(-7.0, -8.8),
+ 122:             Waypoint(-4.0, -8.8),
+ 123:             Waypoint(-1.2, -8.8),
+ 124:             Waypoint(1.2, -8.8),
+ 125:             Waypoint(4.0, -8.8),
+ 126:             Waypoint(6.8, -8.8),
+ 127:             Waypoint(8.5, -8.6),
+ 128:             Waypoint(8.4, -7.2),
+ 129:             Waypoint(6.8, -7.3),
+ 130:             Waypoint(3.8, -7.4),
+ 131:             Waypoint(1.0, -7.5),
+ 132:             Waypoint(-1.0, -7.5),
+ 133:             Waypoint(-3.8, -7.4),
+ 134:             Waypoint(-6.8, -7.3),
+ 135:             Waypoint(-8.6, -7.4),
+ 136:             Waypoint(-8.8, -8.6),
+ 137:         ]
+ 138: 
+ 139:         full_room_third_route = [
+ 140:             Waypoint(-8.8, -8.5),
+ 141:             Waypoint(-8.8, -5.8),
+ 142:             Waypoint(-8.8, -2.0),
+ 143:             Waypoint(-8.8, 2.0),
+ 144:             Waypoint(-8.6, 8.5),
+ 145:             Waypoint(-6.2, 8.6),
+ 146:             Waypoint(-2.0, 8.2),
+ 147:             Waypoint(-2.0, 3.1),
+ 148:             Waypoint(-1.0, 2.0),
+ 149:             Waypoint(2.0, 2.0),
+ 150:             Waypoint(8.7, 2.0),
+ 151:             Waypoint(8.8, 4.6),
+ 152:             Waypoint(8.8, 8.6),
+ 153:             Waypoint(6.0, 8.6),
+ 154:             Waypoint(4.0, 9.25),
+ 155:             Waypoint(2.2, 8.9),
+ 156:             Waypoint(2.2, 5.8),
+ 157:             Waypoint(8.8, 5.8),
+ 158:             Waypoint(8.8, 2.0),
+ 159:             Waypoint(8.6, -2.0),
+ 160:             Waypoint(8.4, -7.4),
+ 161:             Waypoint(6.0, -7.6),
+ 162:             Waypoint(2.0, -7.8),
+ 163:             Waypoint(0.8, -8.8),
+ 164:             Waypoint(-0.8, -8.8),
+ 165:             Waypoint(-3.8, -8.8),
+ 166:             Waypoint(-6.8, -8.6),
+ 167:             Waypoint(-8.8, -8.5),
+ 168:         ]
+ 169: 
+ 170:         empty_featureless_route = [
+ 171:             Waypoint(-8.6, -8.6),
+ 172:             Waypoint(-8.6, 8.6),
+ 173:             Waypoint(-5.4, 8.6),
+ 174:             Waypoint(-5.4, -8.6),
+ 175:             Waypoint(-2.2, -8.6),
+ 176:             Waypoint(-2.2, 8.6),
+ 177:             Waypoint(1.0, 8.6),
+ 178:             Waypoint(1.0, -8.6),
+ 179:             Waypoint(4.2, -8.6),
+ 180:             Waypoint(4.2, 8.6),
+ 181:             Waypoint(7.4, 8.6),
+ 182:             Waypoint(8.6, 7.4),
+ 183:             Waypoint(8.6, -8.6),
+ 184:             Waypoint(5.0, -8.6),
+ 185:             Waypoint(2.0, -6.0),
+ 186:             Waypoint(-2.0, -6.0),
+ 187:             Waypoint(-5.0, -8.6),
+ 188:             Waypoint(-8.6, -8.6),
+ 189:         ]
+ 190: 
+ 191:         complex_v3_route_a = [
+ 192:             Waypoint(-9.3, -9.0),
+ 193:             Waypoint(-9.3, 9.2),
+ 194:             Waypoint(-7.0, 9.2),
+ 195:             Waypoint(-4.0, 9.2),
+ 196:             Waypoint(-1.0, 9.2),
+ 197:             Waypoint(3.0, 9.0),
+ 198:             Waypoint(8.8, 9.0),
+ 199:             Waypoint(8.8, 4.8),
+ 200:             Waypoint(8.8, -2.4),
+ 201:             Waypoint(8.8, -9.0),
+ 202:             Waypoint(2.5, -9.25),
+ 203:             Waypoint(-2.5, -9.25),
+ 204:             Waypoint(-6.0, -9.15),
+ 205:             Waypoint(-9.3, -9.0),
+ 206:         ]
+ 207: 
+ 208:         complex_v3_route_b = [
+ 209:             Waypoint(-9.3, -9.0),
+ 210:             Waypoint(-5.5, -9.15),
+ 211:             Waypoint(-1.0, -9.25),
+ 212:             Waypoint(3.5, -9.25),
+ 213:             Waypoint(8.8, -9.0),
+ 214:             Waypoint(8.8, -4.4),
+ 215:             Waypoint(8.8, 1.4),
+ 216:             Waypoint(8.8, 4.8),
+ 217:             Waypoint(8.8, 9.0),
+ 218:             Waypoint(3.0, 9.0),
+ 219:             Waypoint(-2.0, 9.2),
+ 220:             Waypoint(-6.8, 9.2),
+ 221:             Waypoint(-9.3, 9.0),
+ 222:             Waypoint(-9.3, 3.8),
+ 223:             Waypoint(-9.3, -2.5),
+ 224:             Waypoint(-9.3, -9.0),
+ 225:         ]
+ 226: 
+ 227:         complex_v3_route_c = [
+ 228:             Waypoint(-9.3, -9.0),
+ 229:             Waypoint(-9.3, -5.4),
+ 230:             Waypoint(-9.3, -1.0),
+ 231:             Waypoint(-9.3, 3.8),
+ 232:             Waypoint(-9.3, 9.0),
+ 233:             Waypoint(-5.0, 9.2),
+ 234:             Waypoint(-1.0, 9.2),
+ 235:             Waypoint(2.4, 9.0),
+ 236:             Waypoint(8.8, 9.0),
+ 237:             Waypoint(8.8, 4.8),
+ 238:             Waypoint(8.8, -1.8),
+ 239:             Waypoint(8.8, -9.0),
+ 240:             Waypoint(7.7, -9.25),
+ 241:             Waypoint(7.7, -5.0),
+ 242:             Waypoint(8.8, -5.0),
+ 243:             Waypoint(8.8, -9.0),
+ 244:             Waypoint(3.0, -9.25),
+ 245:             Waypoint(-2.5, -9.25),
+ 246:             Waypoint(-7.0, -9.15),
+ 247:             Waypoint(-9.3, -9.0),
+ 248:         ]
+ 249: 
+ 250:         # World-frame routes through the accessible rooms and corridor openings
+ 251:         # in slam_room.sdf. Points stay away from static walls and obstacles.
+ 252:         routes = {
+ 253:             "coverage": coverage_route,
+ 254:             "alternate": alternate_route,
+ 255:             "alternate_lower_wall": alternate_route + lower_wall_route,
+ 256:             "lower_wall": lower_wall_route,
+ 257:             "full_room_third": full_room_third_route,
+ 258:             "empty_featureless": empty_featureless_route,
+ 259:             "complex_v3_a": complex_v3_route_a,
+ 260:             "complex_v3_b": complex_v3_route_b,
+ 261:             "complex_v3_c": complex_v3_route_c,
+ 262:         }
+ 263:         self.route = routes.get(self.route_variant, coverage_route)
+ 264: 
+ 265:         self.odom: Odometry | None = None
+ 266:         self.goal_index = 0
+ 267:         self.publisher = self.create_publisher(Twist, "/cmd_vel", 10)
+ 268:         self.subscription = self.create_subscription(Odometry, "/odom", self.on_odom, 10)
+ 269:         self.timer = self.create_timer(0.1, self.on_timer)
+ 270:         self.get_logger().info(
+ 271:             f"Coverage route '{self.route_variant}' loaded with {len(self.route)} waypoints"
+ 272:         )
+ 273: 
+ 274:     def on_odom(self, msg: Odometry) -> None:
+ 275:         self.odom = msg
+ 276: 
+ 277:     def on_timer(self) -> None:
+ 278:         if self.odom is None:
+ 279:             return
+ 280:         if self.goal_index >= len(self.route):
+ 281:             self.publish_stop()
+ 282:             if self.loop:
+ 283:                 self.goal_index = 0
+ 284:             return
+ 285: 
+ 286:         pose = self.odom.pose.pose
+ 287:         world_x = self.start_x + pose.position.x
+ 288:         world_y = self.start_y + pose.position.y
+ 289:         yaw = yaw_from_quaternion(pose.orientation)
+ 290: 
+ 291:         goal = self.route[self.goal_index]
+ 292:         dx = goal.x - world_x
+ 293:         dy = goal.y - world_y
+ 294:         distance = math.hypot(dx, dy)
+ 295: 
+ 296:         if distance <= self.goal_tolerance:
+ 297:             self.get_logger().info(
+ 298:                 f"Reached waypoint {self.goal_index + 1}/{len(self.route)}: "
+ 299:                 f"({goal.x:.2f}, {goal.y:.2f})"
+ 300:             )
+ 301:             self.goal_index += 1
+ 302:             self.publish_stop()
+ 303:             return
+ 304: 
+ 305:         target_yaw = math.atan2(dy, dx)
+ 306:         heading_error = normalize_angle(target_yaw - yaw)
+ 307: 
+ 308:         msg = Twist()
+ 309:         if abs(heading_error) > 0.65:
+ 310:             msg.linear.x = 0.0
+ 311:         else:
+ 312:             heading_scale = max(0.25, 1.0 - abs(heading_error))
+ 313:             msg.linear.x = min(
+ 314:                 self.max_linear, self.linear_base + self.linear_gain * distance
+ 315:             ) * heading_scale
+ 316: 
+ 317:         msg.angular.z = max(
+ 318:             -self.max_angular,
+ 319:             min(self.max_angular, 1.8 * heading_error),
+ 320:         )
+ 321:         self.publisher.publish(msg)
+ 322: 
+ 323:     def publish_stop(self) -> None:
+ 324:         if not rclpy.ok():
+ 325:             return
+ 326:         self.publisher.publish(Twist())
+ 327: 
+ 328: 
+ 329: def main() -> None:
+ 330:     rclpy.init()
+ 331:     node = CoverageCommander()
+ 332:     try:
+ 333:         rclpy.spin(node)
+ 334:     except (KeyboardInterrupt, ExternalShutdownException):
+ 335:         pass
+ 336:     finally:
+ 337:         node.publish_stop()
+ 338:         node.destroy_node()
+ 339:         if rclpy.ok():
+ 340:             rclpy.shutdown()
+
+====================================================================================================
+
+ФАЙЛ: ros2_ws\src\lidar_slam_robot\lidar_slam_robot\ideal_scan_publisher.py
+----------------------------------------------------------------------------------------------------
+   1: import math
+   2: import random
+   3: import xml.etree.ElementTree as ET
+   4: from pathlib import Path
+   5: 
+   6: import rclpy
+   7: from ament_index_python.packages import get_package_share_directory
+   8: from nav_msgs.msg import Odometry
+   9: from rclpy.node import Node
+  10: from sensor_msgs.msg import LaserScan
+  11: 
+  12: 
+  13: def yaw_from_quaternion(q) -> float:
+  14:     return math.atan2(
+  15:         2.0 * (q.w * q.z + q.x * q.y),
+  16:         1.0 - 2.0 * (q.y * q.y + q.z * q.z),
+  17:     )
+  18: 
+  19: 
+  20: def parse_vector(text: str, count: int) -> list[float]:
+  21:     values = [float(part) for part in text.strip().split()]
+  22:     while len(values) < count:
+  23:         values.append(0.0)
+  24:     return values[:count]
+  25: 
+  26: 
+  27: def rotate_point(x: float, y: float, yaw: float) -> tuple[float, float]:
+  28:     c = math.cos(yaw)
+  29:     s = math.sin(yaw)
+  30:     return c * x - s * y, s * x + c * y
+  31: 
+  32: 
+  33: class IdealScanPublisher(Node):
+  34:     def __init__(self) -> None:
+  35:         super().__init__("ideal_scan_publisher")
+  36:         self.declare_parameter("world_path", "")
+  37:         self.declare_parameter("start_x", -8.2)
+  38:         self.declare_parameter("start_y", -8.2)
+  39:         self.declare_parameter("laser_x", 0.075)
+  40:         self.declare_parameter("laser_y", 0.0)
+  41:         self.declare_parameter("frame_id", "laser_frame")
+  42:         self.declare_parameter("samples", 360)
+  43:         self.declare_parameter("rate", 15.0)
+  44:         self.declare_parameter("range_min", 0.12)
+  45:         self.declare_parameter("range_max", 12.0)
+  46:         self.declare_parameter("range_noise_stddev", 0.025)
+  47:         self.declare_parameter("range_dropout_probability", 0.012)
+  48:         self.declare_parameter("pose_noise_stddev", 0.01)
+  49:         self.declare_parameter("yaw_noise_stddev", 0.003)
+  50: 
+  51:         world_path = str(self.get_parameter("world_path").value)
+  52:         if not world_path:
+  53:             pkg_share = Path(get_package_share_directory("lidar_slam_robot"))
+  54:             world_path = str(pkg_share / "worlds" / "slam_room.sdf")
+  55: 
+  56:         self.start_x = float(self.get_parameter("start_x").value)
+  57:         self.start_y = float(self.get_parameter("start_y").value)
+  58:         self.laser_x = float(self.get_parameter("laser_x").value)
+  59:         self.laser_y = float(self.get_parameter("laser_y").value)
+  60:         self.frame_id = str(self.get_parameter("frame_id").value)
+  61:         self.samples = int(self.get_parameter("samples").value)
+  62:         self.range_min = float(self.get_parameter("range_min").value)
+  63:         self.range_max = float(self.get_parameter("range_max").value)
+  64:         self.range_noise_stddev = float(self.get_parameter("range_noise_stddev").value)
+  65:         self.range_dropout_probability = float(self.get_parameter("range_dropout_probability").value)
+  66:         self.pose_noise_stddev = float(self.get_parameter("pose_noise_stddev").value)
+  67:         self.yaw_noise_stddev = float(self.get_parameter("yaw_noise_stddev").value)
+  68:         self.angle_min = -math.pi
+  69:         self.angle_max = math.pi
+  70:         self.angle_increment = (self.angle_max - self.angle_min) / float(self.samples - 1)
+  71:         self.rng = random.Random()
+  72: 
+  73:         self.segments: list[tuple[float, float, float, float]] = []
+  74:         self.load_world_obstacles(Path(world_path))
+  75: 
+  76:         self.last_odom: Odometry | None = None
+  77:         self.publisher = self.create_publisher(LaserScan, "/scan", 10)
+  78:         self.subscription = self.create_subscription(Odometry, "/odom", self.on_odom, 10)
+  79:         rate = max(float(self.get_parameter("rate").value), 1.0)
+  80:         self.timer = self.create_timer(1.0 / rate, self.on_timer)
+  81:         self.get_logger().info(f"Loaded {len(self.segments)} obstacle segments from {world_path}")
+  82: 
+  83:     def load_world_obstacles(self, world_path: Path) -> None:
+  84:         root = ET.parse(world_path).getroot()
+  85:         for model in root.findall(".//world/model"):
+  86:             model_name = model.attrib.get("name", "")
+  87:             if model_name in {"floor", "start_marker"}:
+  88:                 continue
+  89:             model_pose = parse_vector(model.findtext("pose", "0 0 0 0 0 0"), 6)
+  90:             for geom_parent in model.findall(".//collision"):
+  91:                 pose = parse_vector(geom_parent.findtext("pose", "0 0 0 0 0 0"), 6)
+  92:                 x = model_pose[0] + pose[0]
+  93:                 y = model_pose[1] + pose[1]
+  94:                 yaw = model_pose[5] + pose[5]
+  95:                 box = geom_parent.find("./geometry/box/size")
+  96:                 if box is not None:
+  97:                     sx, sy, _ = parse_vector(box.text or "", 3)
+  98:                     self.add_box(x, y, sx, sy, yaw)
+  99:                     continue
+ 100:                 cylinder = geom_parent.find("./geometry/cylinder/radius")
+ 101:                 if cylinder is not None:
+ 102:                     radius = float(cylinder.text or "0")
+ 103:                     self.add_circle(x, y, radius, 24)
+ 104: 
+ 105:     def add_box(self, cx: float, cy: float, sx: float, sy: float, yaw: float) -> None:
+ 106:         corners = [
+ 107:             (-sx / 2.0, -sy / 2.0),
+ 108:             (sx / 2.0, -sy / 2.0),
+ 109:             (sx / 2.0, sy / 2.0),
+ 110:             (-sx / 2.0, sy / 2.0),
+ 111:         ]
+ 112:         world = []
+ 113:         for x, y in corners:
+ 114:             rx, ry = rotate_point(x, y, yaw)
+ 115:             world.append((cx + rx, cy + ry))
+ 116:         for i in range(len(world)):
+ 117:             x1, y1 = world[i]
+ 118:             x2, y2 = world[(i + 1) % len(world)]
+ 119:             self.segments.append((x1, y1, x2, y2))
+ 120: 
+ 121:     def add_circle(self, cx: float, cy: float, radius: float, sides: int) -> None:
+ 122:         points = []
+ 123:         for i in range(sides):
+ 124:             angle = 2.0 * math.pi * i / sides
+ 125:             points.append((cx + radius * math.cos(angle), cy + radius * math.sin(angle)))
+ 126:         for i in range(sides):
+ 127:             x1, y1 = points[i]
+ 128:             x2, y2 = points[(i + 1) % sides]
+ 129:             self.segments.append((x1, y1, x2, y2))
+ 130: 
+ 131:     def on_odom(self, msg: Odometry) -> None:
+ 132:         self.last_odom = msg
+ 133: 
+ 134:     def on_timer(self) -> None:
+ 135:         if self.last_odom is None:
+ 136:             return
+ 137: 
+ 138:         pose = self.last_odom.pose.pose
+ 139:         robot_yaw = yaw_from_quaternion(pose.orientation) + self.rng.gauss(0.0, self.yaw_noise_stddev)
+ 140:         laser_dx, laser_dy = rotate_point(self.laser_x, self.laser_y, robot_yaw)
+ 141:         origin_x = self.start_x + pose.position.x + laser_dx + self.rng.gauss(0.0, self.pose_noise_stddev)
+ 142:         origin_y = self.start_y + pose.position.y + laser_dy + self.rng.gauss(0.0, self.pose_noise_stddev)
+ 143: 
+ 144:         scan = LaserScan()
+ 145:         scan.header.stamp = self.get_clock().now().to_msg()
+ 146:         scan.header.frame_id = self.frame_id
+ 147:         scan.angle_min = self.angle_min
+ 148:         scan.angle_max = self.angle_max
+ 149:         scan.angle_increment = self.angle_increment
+ 150:         scan.range_min = self.range_min
+ 151:         scan.range_max = self.range_max
+ 152:         scan.scan_time = 0.0
+ 153:         scan.time_increment = 0.0
+ 154: 
+ 155:         ranges = []
+ 156:         for i in range(self.samples):
+ 157:             angle = robot_yaw + self.angle_min + i * self.angle_increment
+ 158:             distance = self.cast_ray(origin_x, origin_y, math.cos(angle), math.sin(angle))
+ 159:             ranges.append(self.apply_sensor_noise(distance))
+ 160:         scan.ranges = ranges
+ 161:         self.publisher.publish(scan)
+ 162: 
+ 163:     def apply_sensor_noise(self, distance: float) -> float:
+ 164:         if self.range_dropout_probability > 0.0 and self.rng.random() < self.range_dropout_probability:
+ 165:             return self.range_max
+ 166:         if distance >= self.range_max:
+ 167:             return self.range_max
+ 168:         if self.range_noise_stddev > 0.0:
+ 169:             distance += self.rng.gauss(0.0, self.range_noise_stddev)
+ 170:         return min(max(distance, self.range_min), self.range_max)
+ 171: 
+ 172:     def cast_ray(self, ox: float, oy: float, dx: float, dy: float) -> float:
+ 173:         best = self.range_max
+ 174:         for x1, y1, x2, y2 in self.segments:
+ 175:             sx = x2 - x1
+ 176:             sy = y2 - y1
+ 177:             denom = dx * sy - dy * sx
+ 178:             if abs(denom) < 1e-9:
+ 179:                 continue
+ 180:             qx = x1 - ox
+ 181:             qy = y1 - oy
+ 182:             t = (qx * sy - qy * sx) / denom
+ 183:             u = (qx * dy - qy * dx) / denom
+ 184:             if t >= self.range_min and 0.0 <= u <= 1.0 and t < best:
+ 185:                 best = t
+ 186:         return best
+ 187: 
+ 188: 
+ 189: def main() -> None:
+ 190:     rclpy.init()
+ 191:     node = IdealScanPublisher()
+ 192:     try:
+ 193:         rclpy.spin(node)
+ 194:     except KeyboardInterrupt:
+ 195:         pass
+ 196:     finally:
+ 197:         node.destroy_node()
+ 198:         rclpy.shutdown()
+
+====================================================================================================
+
+ФАЙЛ: ros2_ws\src\lidar_slam_robot\lidar_slam_robot\keyboard_teleop.py
+----------------------------------------------------------------------------------------------------
+   1: import select
+   2: import sys
+   3: import termios
+   4: import tty
+   5: 
+   6: import rclpy
+   7: from geometry_msgs.msg import Twist
+   8: from rclpy.node import Node
+   9: 
+  10: 
+  11: HELP = """
+  12: Keyboard teleop for lidar_bot
+  13: 
+  14:   w / s        forward / backward
+  15:   a / d        turn left / right
+  16:   space or x   stop
+  17:   + / -        change linear speed
+  18:   [ / ]        change angular speed
+  19:   h            show help
+  20:   Ctrl+C       exit
+  21: """
+  22: 
+  23: 
+  24: class KeyboardTeleop(Node):
+  25:     def __init__(self) -> None:
+  26:         super().__init__("keyboard_teleop")
+  27:         self.publisher = self.create_publisher(Twist, "/cmd_vel", 10)
+  28:         self.timer = self.create_timer(0.1, self.publish_cmd)
+  29: 
+  30:         self.linear_speed = 0.30
+  31:         self.angular_speed = 0.90
+  32:         self.linear = 0.0
+  33:         self.angular = 0.0
+  34: 
+  35:         self.get_logger().info(HELP)
+  36: 
+  37:     def handle_key(self, key: str) -> None:
+  38:         if key == "w":
+  39:             self.linear = self.linear_speed
+  40:             self.angular = 0.0
+  41:         elif key == "s":
+  42:             self.linear = -self.linear_speed
+  43:             self.angular = 0.0
+  44:         elif key == "a":
+  45:             self.linear = 0.0
+  46:             self.angular = self.angular_speed
+  47:         elif key == "d":
+  48:             self.linear = 0.0
+  49:             self.angular = -self.angular_speed
+  50:         elif key in (" ", "x"):
+  51:             self.linear = 0.0
+  52:             self.angular = 0.0
+  53:         elif key in ("+", "="):
+  54:             self.linear_speed = min(self.linear_speed + 0.05, 1.0)
+  55:             self.get_logger().info(f"linear speed: {self.linear_speed:.2f} m/s")
+  56:         elif key in ("-", "_"):
+  57:             self.linear_speed = max(self.linear_speed - 0.05, 0.05)
+  58:             self.get_logger().info(f"linear speed: {self.linear_speed:.2f} m/s")
+  59:         elif key == "]":
+  60:             self.angular_speed = min(self.angular_speed + 0.10, 2.5)
+  61:             self.get_logger().info(f"angular speed: {self.angular_speed:.2f} rad/s")
+  62:         elif key == "[":
+  63:             self.angular_speed = max(self.angular_speed - 0.10, 0.10)
+  64:             self.get_logger().info(f"angular speed: {self.angular_speed:.2f} rad/s")
+  65:         elif key == "h":
+  66:             self.get_logger().info(HELP)
+  67: 
+  68:     def publish_cmd(self) -> None:
+  69:         msg = Twist()
+  70:         msg.linear.x = self.linear
+  71:         msg.angular.z = self.angular
+  72:         self.publisher.publish(msg)
+  73: 
+  74:     def stop(self) -> None:
+  75:         self.linear = 0.0
+  76:         self.angular = 0.0
+  77:         self.publish_cmd()
+  78: 
+  79: 
+  80: def read_key(timeout: float = 0.05) -> str:
+  81:     ready, _, _ = select.select([sys.stdin], [], [], timeout)
+  82:     if not ready:
+  83:         return ""
+  84:     return sys.stdin.read(1)
+  85: 
+  86: 
+  87: def main() -> None:
+  88:     if not sys.stdin.isatty():
+  89:         raise RuntimeError("keyboard_teleop must be run from an interactive terminal")
+  90: 
+  91:     rclpy.init()
+  92:     node = KeyboardTeleop()
+  93:     settings = termios.tcgetattr(sys.stdin)
+  94: 
+  95:     try:
+  96:         tty.setcbreak(sys.stdin.fileno())
+  97:         while rclpy.ok():
+  98:             key = read_key()
+  99:             if key == "\x03":
+ 100:                 break
+ 101:             if key:
+ 102:                 node.handle_key(key)
+ 103:             rclpy.spin_once(node, timeout_sec=0.01)
+ 104:     except KeyboardInterrupt:
+ 105:         pass
+ 106:     finally:
+ 107:         node.stop()
+ 108:         termios.tcsetattr(sys.stdin, termios.TCSADRAIN, settings)
+ 109:         node.destroy_node()
+ 110:         rclpy.shutdown()
+
+====================================================================================================
+
+ФАЙЛ: ros2_ws\src\lidar_slam_robot\lidar_slam_robot\odom_path_publisher.py
+----------------------------------------------------------------------------------------------------
+   1: from collections import deque
+   2: 
+   3: import rclpy
+   4: from geometry_msgs.msg import PoseStamped
+   5: from nav_msgs.msg import Odometry, Path
+   6: from rclpy.node import Node
+   7: 
+   8: 
+   9: class OdomPathPublisher(Node):
+  10:     def __init__(self) -> None:
+  11:         super().__init__("odom_path_publisher")
+  12:         self.declare_parameter("frame_id", "odom")
+  13:         self.declare_parameter("max_poses", 3000)
+  14:         self.frame_id = str(self.get_parameter("frame_id").value)
+  15:         max_poses = int(self.get_parameter("max_poses").value)
+  16:         self.poses: deque[PoseStamped] = deque(maxlen=max_poses)
+  17:         self.publisher = self.create_publisher(Path, "/robot_path", 10)
+  18:         self.subscription = self.create_subscription(Odometry, "/odom", self.on_odom, 10)
+  19: 
+  20:     def on_odom(self, msg: Odometry) -> None:
+  21:         pose = PoseStamped()
+  22:         pose.header.stamp = msg.header.stamp
+  23:         pose.header.frame_id = self.frame_id
+  24:         pose.pose = msg.pose.pose
+  25:         self.poses.append(pose)
+  26: 
+  27:         path = Path()
+  28:         path.header.stamp = msg.header.stamp
+  29:         path.header.frame_id = self.frame_id
+  30:         path.poses = list(self.poses)
+  31:         self.publisher.publish(path)
+  32: 
+  33: 
+  34: def main() -> None:
+  35:     rclpy.init()
+  36:     node = OdomPathPublisher()
+  37:     try:
+  38:         rclpy.spin(node)
+  39:     except KeyboardInterrupt:
+  40:         pass
+  41:     finally:
+  42:         node.destroy_node()
+  43:         rclpy.shutdown()
+  44: 
+
+====================================================================================================
+
+ФАЙЛ: ros2_ws\src\lidar_slam_robot\lidar_slam_robot\odom_to_tf.py
+----------------------------------------------------------------------------------------------------
+   1: import rclpy
+   2: from nav_msgs.msg import Odometry
+   3: from rclpy.node import Node
+   4: from tf2_ros import TransformBroadcaster
+   5: from geometry_msgs.msg import TransformStamped
+   6: 
+   7: 
+   8: class OdomToTf(Node):
+   9:     def __init__(self) -> None:
+  10:         super().__init__("odom_to_tf")
+  11:         self.declare_parameter("odom_topic", "/odom")
+  12:         self.declare_parameter("odom_frame", "odom")
+  13:         self.declare_parameter("base_frame", "base_link")
+  14: 
+  15:         self.odom_topic = str(self.get_parameter("odom_topic").value)
+  16:         self.odom_frame = str(self.get_parameter("odom_frame").value)
+  17:         self.base_frame = str(self.get_parameter("base_frame").value)
+  18:         self.last_stamp_ns = -1
+  19: 
+  20:         self.broadcaster = TransformBroadcaster(self)
+  21:         self.subscription = self.create_subscription(
+  22:             Odometry,
+  23:             self.odom_topic,
+  24:             self.handle_odom,
+  25:             20,
+  26:         )
+  27: 
+  28:     def handle_odom(self, msg: Odometry) -> None:
+  29:         stamp_ns = msg.header.stamp.sec * 1_000_000_000 + msg.header.stamp.nanosec
+  30:         if stamp_ns <= 0:
+  31:             stamp = self.get_clock().now().to_msg()
+  32:             stamp_ns = stamp.sec * 1_000_000_000 + stamp.nanosec
+  33:         else:
+  34:             stamp = msg.header.stamp
+  35: 
+  36:         # Gazebo -> ROS bridging may occasionally deliver odometry with a
+  37:         # repeated or older timestamp. TF rejects those updates and SLAM gets
+  38:         # stuck in a TF_OLD_DATA loop, so we simply drop out-of-order samples.
+  39:         if stamp_ns <= self.last_stamp_ns:
+  40:             return
+  41: 
+  42:         self.last_stamp_ns = stamp_ns
+  43:         transform = TransformStamped()
+  44:         transform.header.stamp = stamp
+  45:         transform.header.frame_id = self.odom_frame
+  46:         transform.child_frame_id = self.base_frame
+  47:         transform.transform.translation.x = msg.pose.pose.position.x
+  48:         transform.transform.translation.y = msg.pose.pose.position.y
+  49:         transform.transform.translation.z = msg.pose.pose.position.z
+  50:         transform.transform.rotation = msg.pose.pose.orientation
+  51:         self.broadcaster.sendTransform(transform)
+  52: 
+  53: 
+  54: def main() -> None:
+  55:     rclpy.init()
+  56:     node = OdomToTf()
+  57:     try:
+  58:         rclpy.spin(node)
+  59:     except KeyboardInterrupt:
+  60:         pass
+  61:     finally:
+  62:         node.destroy_node()
+  63:         rclpy.shutdown()
+  64: 
+  65: 
+  66: if __name__ == "__main__":
+  67:     main()
+
+====================================================================================================
+
+ФАЙЛ: ros2_ws\src\lidar_slam_robot\lidar_slam_robot\patrol_commander.py
+----------------------------------------------------------------------------------------------------
+   1: import math
+   2: from dataclasses import dataclass
+   3: 
+   4: import rclpy
+   5: from geometry_msgs.msg import Twist
+   6: from rclpy.node import Node
+   7: 
+   8: 
+   9: @dataclass(frozen=True)
+  10: class MotionStep:
+  11:     duration: float
+  12:     linear_x: float
+  13:     angular_z: float
+  14: 
+  15: 
+  16: class PatrolCommander(Node):
+  17:     def __init__(self) -> None:
+  18:         super().__init__("patrol_commander")
+  19:         self.publisher = self.create_publisher(Twist, "/cmd_vel", 10)
+  20:         self.timer_period = 0.1
+  21:         self.timer = self.create_timer(self.timer_period, self.on_timer)
+  22: 
+  23:         self.declare_parameter("loop", True)
+  24:         self.loop = bool(self.get_parameter("loop").value)
+  25: 
+  26:         # A simple route that covers most of the room and improves map closure.
+  27:         self.sequence = [
+  28:             MotionStep(10.0, 0.28, 0.0),
+  29:             MotionStep(3.8, 0.0, math.pi / 7.0),
+  30:             MotionStep(6.5, 0.26, 0.0),
+  31:             MotionStep(3.8, 0.0, math.pi / 7.0),
+  32:             MotionStep(10.0, 0.28, 0.0),
+  33:             MotionStep(3.8, 0.0, math.pi / 7.0),
+  34:             MotionStep(6.5, 0.26, 0.0),
+  35:             MotionStep(3.8, 0.0, math.pi / 7.0),
+  36:             MotionStep(7.0, 0.22, 0.0),
+  37:             MotionStep(3.0, 0.0, -math.pi / 6.0),
+  38:             MotionStep(5.0, 0.22, 0.0),
+  39:             MotionStep(3.0, 0.0, -math.pi / 6.0),
+  40:         ]
+  41:         self.step_index = 0
+  42:         self.step_elapsed = 0.0
+  43: 
+  44:     def on_timer(self) -> None:
+  45:         if not self.sequence:
+  46:             self.publish_stop()
+  47:             return
+  48: 
+  49:         current = self.sequence[self.step_index]
+  50:         msg = Twist()
+  51:         msg.linear.x = current.linear_x
+  52:         msg.angular.z = current.angular_z
+  53:         self.publisher.publish(msg)
+  54: 
+  55:         self.step_elapsed += self.timer_period
+  56:         if self.step_elapsed < current.duration:
+  57:             return
+  58: 
+  59:         self.step_elapsed = 0.0
+  60:         self.step_index += 1
+  61: 
+  62:         if self.step_index >= len(self.sequence):
+  63:             if self.loop:
+  64:                 self.step_index = 0
+  65:             else:
+  66:                 self.step_index = len(self.sequence) - 1
+  67:                 self.publish_stop()
+  68: 
+  69:     def publish_stop(self) -> None:
+  70:         self.publisher.publish(Twist())
+  71: 
+  72: 
+  73: def main() -> None:
+  74:     rclpy.init()
+  75:     node = PatrolCommander()
+  76:     try:
+  77:         rclpy.spin(node)
+  78:     except KeyboardInterrupt:
+  79:         pass
+  80:     finally:
+  81:         node.publish_stop()
+  82:         node.destroy_node()
+  83:         rclpy.shutdown()
+  84: 
+
+====================================================================================================
+
+ФАЙЛ: ros2_ws\src\lidar_slam_robot\urdf\lidar_bot.urdf
+----------------------------------------------------------------------------------------------------
+   1: <?xml version="1.0"?>
+   2: <robot name="lidar_bot">
+   3:   <material name="graphite">
+   4:     <color rgba="0.10 0.12 0.14 1.0"/>
+   5:   </material>
+   6:   <material name="silver">
+   7:     <color rgba="0.78 0.82 0.84 1.0"/>
+   8:   </material>
+   9:   <material name="rubber">
+  10:     <color rgba="0.015 0.015 0.015 1.0"/>
+  11:   </material>
+  12:   <material name="glass">
+  13:     <color rgba="0.0 0.12 0.18 1.0"/>
+  14:   </material>
+  15: 
+  16:   <link name="base_link">
+  17:     <visual>
+  18:       <origin xyz="0 0 0.165" rpy="0 0 0"/>
+  19:       <geometry>
+  20:         <box size="0.58 0.34 0.13"/>
+  21:       </geometry>
+  22:       <material name="graphite"/>
+  23:     </visual>
+  24:     <visual>
+  25:       <origin xyz="0.035 0 0.265" rpy="0 0 0"/>
+  26:       <geometry>
+  27:         <box size="0.42 0.27 0.065"/>
+  28:       </geometry>
+  29:       <material name="silver"/>
+  30:     </visual>
+  31:     <visual>
+  32:       <origin xyz="0.315 0 0.15" rpy="1.5708 0 0"/>
+  33:       <geometry>
+  34:         <cylinder radius="0.035" length="0.43"/>
+  35:       </geometry>
+  36:       <material name="rubber"/>
+  37:     </visual>
+  38:   </link>
+  39: 
+  40:   <link name="left_wheel">
+  41:     <visual>
+  42:       <origin xyz="0 0 0" rpy="1.5708 0 0"/>
+  43:       <geometry>
+  44:         <cylinder radius="0.105" length="0.07"/>
+  45:       </geometry>
+  46:       <material name="rubber"/>
+  47:     </visual>
+  48:   </link>
+  49: 
+  50:   <link name="right_wheel">
+  51:     <visual>
+  52:       <origin xyz="0 0 0" rpy="1.5708 0 0"/>
+  53:       <geometry>
+  54:         <cylinder radius="0.105" length="0.07"/>
+  55:       </geometry>
+  56:       <material name="rubber"/>
+  57:     </visual>
+  58:   </link>
+  59: 
+  60:   <link name="laser_frame">
+  61:     <visual>
+  62:       <origin xyz="0 0 -0.08" rpy="0 0 0"/>
+  63:       <geometry>
+  64:         <cylinder radius="0.035" length="0.08"/>
+  65:       </geometry>
+  66:       <material name="graphite"/>
+  67:     </visual>
+  68:     <visual>
+  69:       <origin xyz="0 0 0.02" rpy="0 0 0"/>
+  70:       <geometry>
+  71:         <cylinder radius="0.065" length="0.07"/>
+  72:       </geometry>
+  73:       <material name="graphite"/>
+  74:     </visual>
+  75:   </link>
+  76: 
+  77:   <link name="front_camera_link">
+  78:     <visual>
+  79:       <origin xyz="0 0 0" rpy="0 0 0"/>
+  80:       <geometry>
+  81:         <box size="0.05 0.14 0.06"/>
+  82:       </geometry>
+  83:       <material name="graphite"/>
+  84:     </visual>
+  85:     <visual>
+  86:       <origin xyz="0.026 0 0" rpy="0 1.5708 0"/>
+  87:       <geometry>
+  88:         <cylinder radius="0.025" length="0.012"/>
+  89:       </geometry>
+  90:       <material name="glass"/>
+  91:     </visual>
+  92:   </link>
+  93: 
+  94:   <joint name="left_wheel_joint" type="fixed">
+  95:     <parent link="base_link"/>
+  96:     <child link="left_wheel"/>
+  97:     <origin xyz="0 0.235 0.105" rpy="0 0 0"/>
+  98:   </joint>
+  99: 
+ 100:   <joint name="right_wheel_joint" type="fixed">
+ 101:     <parent link="base_link"/>
+ 102:     <child link="right_wheel"/>
+ 103:     <origin xyz="0 -0.235 0.105" rpy="0 0 0"/>
+ 104:   </joint>
+ 105: 
+ 106:   <joint name="laser_joint" type="fixed">
+ 107:     <parent link="base_link"/>
+ 108:     <child link="laser_frame"/>
+ 109:     <origin xyz="0.075 0 0.365" rpy="0 0 0"/>
+ 110:   </joint>
+ 111: 
+ 112:   <joint name="front_camera_joint" type="fixed">
+ 113:     <parent link="base_link"/>
+ 114:     <child link="front_camera_link"/>
+ 115:     <origin xyz="0.31 0 0.225" rpy="0 0 0"/>
+ 116:   </joint>
+ 117: </robot>
+
+====================================================================================================
+
+ФАЙЛ: ros2_ws\src\lidar_slam_robot\models\lidar_bot\model.config
+----------------------------------------------------------------------------------------------------
+   1: <?xml version="1.0"?>
+   2: <model>
+   3:   <name>lidar_bot</name>
+   4:   <version>1.0</version>
+   5:   <sdf version="1.9">model.sdf</sdf>
+   6:   <author>
+   7:     <name>Student</name>
+   8:     <email>student@example.com</email>
+   9:   </author>
+  10:   <description>Simple differential-drive robot with 2D LiDAR.</description>
+  11: </model>
+  12: 
+
+====================================================================================================
+
+ФАЙЛ: ros2_ws\src\lidar_slam_robot\models\lidar_bot\model.sdf
+----------------------------------------------------------------------------------------------------
+   1: <?xml version="1.0"?>
+   2: <sdf version="1.9">
+   3:   <model name="lidar_bot">
+   4:     <self_collide>false</self_collide>
+   5:     <canonical_link>base_link</canonical_link>
+   6: 
+   7:     <plugin filename="ignition-gazebo-diff-drive-system"
+   8:             name="ignition::gazebo::systems::DiffDrive">
+   9:       <left_joint>left_wheel_joint</left_joint>
+  10:       <right_joint>right_wheel_joint</right_joint>
+  11:       <wheel_separation>0.47</wheel_separation>
+  12:       <wheel_radius>0.105</wheel_radius>
+  13:       <topic>/cmd_vel</topic>
+  14:       <odom_topic>/odom</odom_topic>
+  15:       <frame_id>odom</frame_id>
+  16:       <child_frame_id>base_link</child_frame_id>
+  17:       <publish_odom>true</publish_odom>
+  18:       <publish_odom_tf>true</publish_odom_tf>
+  19:       <publish_wheel_tf>false</publish_wheel_tf>
+  20:     </plugin>
+  21: 
+  22:     <link name="base_link">
+  23:       <pose>0 0 0.18 0 0 0</pose>
+  24:       <inertial>
+  25:         <mass>11.5</mass>
+  26:         <inertia>
+  27:           <ixx>0.18</ixx>
+  28:           <iyy>0.31</iyy>
+  29:           <izz>0.40</izz>
+  30:           <ixy>0</ixy>
+  31:           <ixz>0</ixz>
+  32:           <iyz>0</iyz>
+  33:         </inertia>
+  34:       </inertial>
+  35: 
+  36:       <collision name="base_collision">
+  37:         <geometry>
+  38:           <box>
+  39:             <size>0.56 0.36 0.16</size>
+  40:           </box>
+  41:         </geometry>
+  42:       </collision>
+  43: 
+  44:       <visual name="lower_chassis">
+  45:         <pose>0 0 -0.015 0 0 0</pose>
+  46:         <geometry>
+  47:           <box>
+  48:             <size>0.58 0.34 0.13</size>
+  49:           </box>
+  50:         </geometry>
+  51:         <material>
+  52:           <ambient>0.08 0.10 0.12 1</ambient>
+  53:           <diffuse>0.10 0.12 0.14 1</diffuse>
+  54:           <specular>0.18 0.18 0.18 1</specular>
+  55:         </material>
+  56:       </visual>
+  57: 
+  58:       <visual name="upper_service_cover">
+  59:         <pose>0.035 0 0.085 0 0 0</pose>
+  60:         <geometry>
+  61:           <box>
+  62:             <size>0.42 0.27 0.065</size>
+  63:           </box>
+  64:         </geometry>
+  65:         <material>
+  66:           <ambient>0.78 0.82 0.84 1</ambient>
+  67:           <diffuse>0.78 0.82 0.84 1</diffuse>
+  68:           <specular>0.35 0.35 0.35 1</specular>
+  69:         </material>
+  70:       </visual>
+  71: 
+  72:       <visual name="front_impact_bumper">
+  73:         <pose>0.315 0 -0.03 1.5708 0 0</pose>
+  74:         <geometry>
+  75:           <cylinder>
+  76:             <radius>0.035</radius>
+  77:             <length>0.43</length>
+  78:           </cylinder>
+  79:         </geometry>
+  80:         <material>
+  81:           <ambient>0.02 0.02 0.02 1</ambient>
+  82:           <diffuse>0.02 0.02 0.02 1</diffuse>
+  83:           <specular>0.05 0.05 0.05 1</specular>
+  84:         </material>
+  85:       </visual>
+  86: 
+  87:       <visual name="rear_impact_bumper">
+  88:         <pose>-0.305 0 -0.03 1.5708 0 0</pose>
+  89:         <geometry>
+  90:           <cylinder>
+  91:             <radius>0.03</radius>
+  92:             <length>0.39</length>
+  93:           </cylinder>
+  94:         </geometry>
+  95:         <material>
+  96:           <ambient>0.02 0.02 0.02 1</ambient>
+  97:           <diffuse>0.02 0.02 0.02 1</diffuse>
+  98:           <specular>0.05 0.05 0.05 1</specular>
+  99:         </material>
+ 100:       </visual>
+ 101: 
+ 102:       <visual name="left_side_rail">
+ 103:         <pose>0 0.205 0.015 0 0 0</pose>
+ 104:         <geometry>
+ 105:           <box>
+ 106:             <size>0.48 0.028 0.085</size>
+ 107:           </box>
+ 108:         </geometry>
+ 109:         <material>
+ 110:           <ambient>0.16 0.18 0.20 1</ambient>
+ 111:           <diffuse>0.16 0.18 0.20 1</diffuse>
+ 112:         </material>
+ 113:       </visual>
+ 114: 
+ 115:       <visual name="right_side_rail">
+ 116:         <pose>0 -0.205 0.015 0 0 0</pose>
+ 117:         <geometry>
+ 118:           <box>
+ 119:             <size>0.48 0.028 0.085</size>
+ 120:           </box>
+ 121:         </geometry>
+ 122:         <material>
+ 123:           <ambient>0.16 0.18 0.20 1</ambient>
+ 124:           <diffuse>0.16 0.18 0.20 1</diffuse>
+ 125:         </material>
+ 126:       </visual>
+ 127: 
+ 128:       <visual name="front_sensor_window">
+ 129:         <pose>0.296 0 0.035 0 0 0</pose>
+ 130:         <geometry>
+ 131:           <box>
+ 132:             <size>0.012 0.155 0.055</size>
+ 133:           </box>
+ 134:         </geometry>
+ 135:         <material>
+ 136:           <ambient>0.01 0.05 0.08 1</ambient>
+ 137:           <diffuse>0.02 0.12 0.17 1</diffuse>
+ 138:           <specular>0.80 0.90 1.00 1</specular>
+ 139:         </material>
+ 140:       </visual>
+ 141: 
+ 142:       <visual name="left_status_light">
+ 143:         <pose>0.305 0.145 0.055 0 0 0</pose>
+ 144:         <geometry>
+ 145:           <box>
+ 146:             <size>0.014 0.03 0.018</size>
+ 147:           </box>
+ 148:         </geometry>
+ 149:         <material>
+ 150:           <ambient>0.0 0.55 0.18 1</ambient>
+ 151:           <diffuse>0.0 0.75 0.24 1</diffuse>
+ 152:           <emissive>0.0 0.35 0.10 1</emissive>
+ 153:         </material>
+ 154:       </visual>
+ 155: 
+ 156:       <visual name="right_status_light">
+ 157:         <pose>0.305 -0.145 0.055 0 0 0</pose>
+ 158:         <geometry>
+ 159:           <box>
+ 160:             <size>0.014 0.03 0.018</size>
+ 161:           </box>
+ 162:         </geometry>
+ 163:         <material>
+ 164:           <ambient>0.0 0.20 0.70 1</ambient>
+ 165:           <diffuse>0.0 0.32 0.95 1</diffuse>
+ 166:           <emissive>0.0 0.12 0.45 1</emissive>
+ 167:         </material>
+ 168:       </visual>
+ 169:     </link>
+ 170: 
+ 171:     <link name="left_wheel">
+ 172:       <pose>0 0.235 0.105 1.5708 0 0</pose>
+ 173:       <inertial>
+ 174:         <mass>1.25</mass>
+ 175:         <inertia>
+ 176:           <ixx>0.0065</ixx>
+ 177:           <iyy>0.0065</iyy>
+ 178:           <izz>0.0065</izz>
+ 179:           <ixy>0</ixy>
+ 180:           <ixz>0</ixz>
+ 181:           <iyz>0</iyz>
+ 182:         </inertia>
+ 183:       </inertial>
+ 184:       <collision name="left_wheel_collision">
+ 185:         <geometry>
+ 186:           <cylinder>
+ 187:             <radius>0.105</radius>
+ 188:             <length>0.07</length>
+ 189:           </cylinder>
+ 190:         </geometry>
+ 191:         <surface>
+ 192:           <friction>
+ 193:             <ode>
+ 194:               <mu>1.9</mu>
+ 195:               <mu2>1.9</mu2>
+ 196:               <slip1>0.0</slip1>
+ 197:               <slip2>0.0</slip2>
+ 198:             </ode>
+ 199:           </friction>
+ 200:         </surface>
+ 201:       </collision>
+ 202:       <visual name="left_tire">
+ 203:         <geometry>
+ 204:           <cylinder>
+ 205:             <radius>0.105</radius>
+ 206:             <length>0.07</length>
+ 207:           </cylinder>
+ 208:         </geometry>
+ 209:         <material>
+ 210:           <ambient>0.01 0.01 0.01 1</ambient>
+ 211:           <diffuse>0.015 0.015 0.015 1</diffuse>
+ 212:           <specular>0.05 0.05 0.05 1</specular>
+ 213:         </material>
+ 214:       </visual>
+ 215:       <visual name="left_hub">
+ 216:         <geometry>
+ 217:           <cylinder>
+ 218:             <radius>0.056</radius>
+ 219:             <length>0.076</length>
+ 220:           </cylinder>
+ 221:         </geometry>
+ 222:         <material>
+ 223:           <ambient>0.48 0.52 0.54 1</ambient>
+ 224:           <diffuse>0.48 0.52 0.54 1</diffuse>
+ 225:           <specular>0.45 0.45 0.45 1</specular>
+ 226:         </material>
+ 227:       </visual>
+ 228:     </link>
+ 229: 
+ 230:     <link name="right_wheel">
+ 231:       <pose>0 -0.235 0.105 1.5708 0 0</pose>
+ 232:       <inertial>
+ 233:         <mass>1.25</mass>
+ 234:         <inertia>
+ 235:           <ixx>0.0065</ixx>
+ 236:           <iyy>0.0065</iyy>
+ 237:           <izz>0.0065</izz>
+ 238:           <ixy>0</ixy>
+ 239:           <ixz>0</ixz>
+ 240:           <iyz>0</iyz>
+ 241:         </inertia>
+ 242:       </inertial>
+ 243:       <collision name="right_wheel_collision">
+ 244:         <geometry>
+ 245:           <cylinder>
+ 246:             <radius>0.105</radius>
+ 247:             <length>0.07</length>
+ 248:           </cylinder>
+ 249:         </geometry>
+ 250:         <surface>
+ 251:           <friction>
+ 252:             <ode>
+ 253:               <mu>1.9</mu>
+ 254:               <mu2>1.9</mu2>
+ 255:               <slip1>0.0</slip1>
+ 256:               <slip2>0.0</slip2>
+ 257:             </ode>
+ 258:           </friction>
+ 259:         </surface>
+ 260:       </collision>
+ 261:       <visual name="right_tire">
+ 262:         <geometry>
+ 263:           <cylinder>
+ 264:             <radius>0.105</radius>
+ 265:             <length>0.07</length>
+ 266:           </cylinder>
+ 267:         </geometry>
+ 268:         <material>
+ 269:           <ambient>0.01 0.01 0.01 1</ambient>
+ 270:           <diffuse>0.015 0.015 0.015 1</diffuse>
+ 271:           <specular>0.05 0.05 0.05 1</specular>
+ 272:         </material>
+ 273:       </visual>
+ 274:       <visual name="right_hub">
+ 275:         <geometry>
+ 276:           <cylinder>
+ 277:             <radius>0.056</radius>
+ 278:             <length>0.076</length>
+ 279:           </cylinder>
+ 280:         </geometry>
+ 281:         <material>
+ 282:           <ambient>0.48 0.52 0.54 1</ambient>
+ 283:           <diffuse>0.48 0.52 0.54 1</diffuse>
+ 284:           <specular>0.45 0.45 0.45 1</specular>
+ 285:         </material>
+ 286:       </visual>
+ 287:     </link>
+ 288: 
+ 289:     <link name="caster_front">
+ 290:       <pose>0.245 0 0.055 0 0 0</pose>
+ 291:       <inertial>
+ 292:         <mass>0.12</mass>
+ 293:         <inertia>
+ 294:           <ixx>0.00012</ixx>
+ 295:           <iyy>0.00012</iyy>
+ 296:           <izz>0.00012</izz>
+ 297:           <ixy>0</ixy>
+ 298:           <ixz>0</ixz>
+ 299:           <iyz>0</iyz>
+ 300:         </inertia>
+ 301:       </inertial>
+ 302:       <collision name="caster_front_collision">
+ 303:         <geometry>
+ 304:           <sphere>
+ 305:             <radius>0.045</radius>
+ 306:           </sphere>
+ 307:         </geometry>
+ 308:         <surface>
+ 309:           <friction>
+ 310:             <ode>
+ 311:               <mu>0.04</mu>
+ 312:               <mu2>0.04</mu2>
+ 313:               <slip1>1.0</slip1>
+ 314:               <slip2>1.0</slip2>
+ 315:             </ode>
+ 316:           </friction>
+ 317:         </surface>
+ 318:       </collision>
+ 319:       <visual name="caster_front_visual">
+ 320:         <geometry>
+ 321:           <sphere>
+ 322:             <radius>0.045</radius>
+ 323:           </sphere>
+ 324:         </geometry>
+ 325:         <material>
+ 326:           <ambient>0.05 0.05 0.05 1</ambient>
+ 327:           <diffuse>0.05 0.05 0.05 1</diffuse>
+ 328:         </material>
+ 329:       </visual>
+ 330:     </link>
+ 331: 
+ 332:     <link name="caster_rear">
+ 333:       <pose>-0.245 0 0.055 0 0 0</pose>
+ 334:       <inertial>
+ 335:         <mass>0.12</mass>
+ 336:         <inertia>
+ 337:           <ixx>0.00012</ixx>
+ 338:           <iyy>0.00012</iyy>
+ 339:           <izz>0.00012</izz>
+ 340:           <ixy>0</ixy>
+ 341:           <ixz>0</ixz>
+ 342:           <iyz>0</iyz>
+ 343:         </inertia>
+ 344:       </inertial>
+ 345:       <collision name="caster_rear_collision">
+ 346:         <geometry>
+ 347:           <sphere>
+ 348:             <radius>0.045</radius>
+ 349:           </sphere>
+ 350:         </geometry>
+ 351:         <surface>
+ 352:           <friction>
+ 353:             <ode>
+ 354:               <mu>0.04</mu>
+ 355:               <mu2>0.04</mu2>
+ 356:               <slip1>1.0</slip1>
+ 357:               <slip2>1.0</slip2>
+ 358:             </ode>
+ 359:           </friction>
+ 360:         </surface>
+ 361:       </collision>
+ 362:       <visual name="caster_rear_visual">
+ 363:         <geometry>
+ 364:           <sphere>
+ 365:             <radius>0.045</radius>
+ 366:           </sphere>
+ 367:         </geometry>
+ 368:         <material>
+ 369:           <ambient>0.05 0.05 0.05 1</ambient>
+ 370:           <diffuse>0.05 0.05 0.05 1</diffuse>
+ 371:         </material>
+ 372:       </visual>
+ 373:     </link>
+ 374: 
+ 375:     <link name="laser_frame">
+ 376:       <pose>0.075 0 0.365 0 0 0</pose>
+ 377:       <inertial>
+ 378:         <mass>0.42</mass>
+ 379:         <inertia>
+ 380:           <ixx>0.0007</ixx>
+ 381:           <iyy>0.0007</iyy>
+ 382:           <izz>0.0009</izz>
+ 383:           <ixy>0</ixy>
+ 384:           <ixz>0</ixz>
+ 385:           <iyz>0</iyz>
+ 386:         </inertia>
+ 387:       </inertial>
+ 388:       <collision name="lidar_collision">
+ 389:         <geometry>
+ 390:           <cylinder>
+ 391:             <radius>0.085</radius>
+ 392:             <length>0.075</length>
+ 393:           </cylinder>
+ 394:         </geometry>
+ 395:       </collision>
+ 396:       <visual name="lidar_base">
+ 397:         <geometry>
+ 398:           <cylinder>
+ 399:             <radius>0.092</radius>
+ 400:             <length>0.035</length>
+ 401:           </cylinder>
+ 402:         </geometry>
+ 403:         <material>
+ 404:           <ambient>0.42 0.45 0.46 1</ambient>
+ 405:           <diffuse>0.50 0.53 0.54 1</diffuse>
+ 406:           <specular>0.35 0.35 0.35 1</specular>
+ 407:         </material>
+ 408:       </visual>
+ 409:       <visual name="lidar_upper_black_body">
+ 410:         <pose>0 0 0.045 0 0 0</pose>
+ 411:         <geometry>
+ 412:           <cylinder>
+ 413:             <radius>0.082</radius>
+ 414:             <length>0.09</length>
+ 415:           </cylinder>
+ 416:         </geometry>
+ 417:         <material>
+ 418:           <ambient>0.005 0.006 0.008 1</ambient>
+ 419:           <diffuse>0.01 0.012 0.015 1</diffuse>
+ 420:           <specular>0.25 0.25 0.25 1</specular>
+ 421:         </material>
+ 422:       </visual>
+ 423:       <visual name="lidar_front_scan_window">
+ 424:         <pose>0.103 0 0.053 0 0 0</pose>
+ 425:         <geometry>
+ 426:           <box>
+ 427:             <size>0.085 0.024 0.018</size>
+ 428:           </box>
+ 429:         </geometry>
+ 430:         <material>
+ 431:           <ambient>0.0 0.32 0.46 1</ambient>
+ 432:           <diffuse>0.0 0.55 0.75 1</diffuse>
+ 433:           <specular>0.45 0.8 1.0 1</specular>
+ 434:         </material>
+ 435:       </visual>
+ 436:       <visual name="lidar_mount_pin">
+ 437:         <pose>0 0 -0.036 0 0 0</pose>
+ 438:         <geometry>
+ 439:           <cylinder>
+ 440:             <radius>0.028</radius>
+ 441:             <length>0.03</length>
+ 442:           </cylinder>
+ 443:         </geometry>
+ 444:         <material>
+ 445:           <ambient>0.12 0.13 0.13 1</ambient>
+ 446:           <diffuse>0.16 0.17 0.17 1</diffuse>
+ 447:         </material>
+ 448:       </visual>
+ 449:       <sensor name="lidar" type="ray">
+ 450:         <topic>scan</topic>
+ 451:         <frame_id>laser_frame</frame_id>
+ 452:         <update_rate>30</update_rate>
+ 453:         <lidar>
+ 454:           <scan>
+ 455:             <horizontal>
+ 456:               <samples>360</samples>
+ 457:               <resolution>1</resolution>
+ 458:               <min_angle>-3.14159</min_angle>
+ 459:               <max_angle>3.14159</max_angle>
+ 460:             </horizontal>
+ 461:           </scan>
+ 462:           <range>
+ 463:             <min>0.12</min>
+ 464:             <max>12.0</max>
+ 465:             <resolution>0.01</resolution>
+ 466:           </range>
+ 467:           <noise>
+ 468:             <type>gaussian</type>
+ 469:             <mean>0.0</mean>
+ 470:             <stddev>0.012</stddev>
+ 471:           </noise>
+ 472:         </lidar>
+ 473:         <always_on>true</always_on>
+ 474:         <visualize>false</visualize>
+ 475:       </sensor>
+ 476:     </link>
+ 477: 
+ 478:     <link name="front_camera_link">
+ 479:       <pose>0.31 0 0.225 0 0 0</pose>
+ 480:       <inertial>
+ 481:         <mass>0.18</mass>
+ 482:         <inertia>
+ 483:           <ixx>0.0003</ixx>
+ 484:           <iyy>0.0003</iyy>
+ 485:           <izz>0.0003</izz>
+ 486:           <ixy>0</ixy>
+ 487:           <ixz>0</ixz>
+ 488:           <iyz>0</iyz>
+ 489:         </inertia>
+ 490:       </inertial>
+ 491:       <collision name="camera_collision">
+ 492:         <geometry>
+ 493:           <box>
+ 494:             <size>0.045 0.13 0.055</size>
+ 495:           </box>
+ 496:         </geometry>
+ 497:       </collision>
+ 498:       <visual name="camera_body">
+ 499:         <geometry>
+ 500:           <box>
+ 501:             <size>0.05 0.14 0.06</size>
+ 502:           </box>
+ 503:         </geometry>
+ 504:         <material>
+ 505:           <ambient>0.06 0.065 0.07 1</ambient>
+ 506:           <diffuse>0.06 0.065 0.07 1</diffuse>
+ 507:           <specular>0.25 0.25 0.25 1</specular>
+ 508:         </material>
+ 509:       </visual>
+ 510:       <visual name="camera_lens">
+ 511:         <pose>0.026 0 0 0 1.5708 0</pose>
+ 512:         <geometry>
+ 513:           <cylinder>
+ 514:             <radius>0.025</radius>
+ 515:             <length>0.012</length>
+ 516:           </cylinder>
+ 517:         </geometry>
+ 518:         <material>
+ 519:           <ambient>0.0 0.03 0.06 1</ambient>
+ 520:           <diffuse>0.0 0.05 0.10 1</diffuse>
+ 521:           <specular>0.8 0.9 1.0 1</specular>
+ 522:         </material>
+ 523:       </visual>
+ 524:       <sensor name="front_camera" type="camera">
+ 525:         <topic>camera/image</topic>
+ 526:         <update_rate>15</update_rate>
+ 527:         <camera>
+ 528:           <horizontal_fov>1.047</horizontal_fov>
+ 529:           <image>
+ 530:             <width>640</width>
+ 531:             <height>480</height>
+ 532:             <format>R8G8B8</format>
+ 533:           </image>
+ 534:           <clip>
+ 535:             <near>0.05</near>
+ 536:             <far>20.0</far>
+ 537:           </clip>
+ 538:         </camera>
+ 539:         <always_on>true</always_on>
+ 540:         <visualize>false</visualize>
+ 541:       </sensor>
+ 542:     </link>
+ 543: 
+ 544:     <joint name="left_wheel_joint" type="revolute">
+ 545:       <pose relative_to="base_link">0 0.235 -0.075 0 0 0</pose>
+ 546:       <parent>base_link</parent>
+ 547:       <child>left_wheel</child>
+ 548:       <axis>
+ 549:         <xyz>0 1 0</xyz>
+ 550:         <limit>
+ 551:           <lower>-1e16</lower>
+ 552:           <upper>1e16</upper>
+ 553:         </limit>
+ 554:         <dynamics>
+ 555:           <damping>0.03</damping>
+ 556:           <friction>0.015</friction>
+ 557:         </dynamics>
+ 558:       </axis>
+ 559:     </joint>
+ 560: 
+ 561:     <joint name="right_wheel_joint" type="revolute">
+ 562:       <pose relative_to="base_link">0 -0.235 -0.075 0 0 0</pose>
+ 563:       <parent>base_link</parent>
+ 564:       <child>right_wheel</child>
+ 565:       <axis>
+ 566:         <xyz>0 1 0</xyz>
+ 567:         <limit>
+ 568:           <lower>-1e16</lower>
+ 569:           <upper>1e16</upper>
+ 570:         </limit>
+ 571:         <dynamics>
+ 572:           <damping>0.03</damping>
+ 573:           <friction>0.015</friction>
+ 574:         </dynamics>
+ 575:       </axis>
+ 576:     </joint>
+ 577: 
+ 578:     <joint name="caster_front_joint" type="ball">
+ 579:       <pose relative_to="base_link">0.245 0 -0.125 0 0 0</pose>
+ 580:       <parent>base_link</parent>
+ 581:       <child>caster_front</child>
+ 582:     </joint>
+ 583: 
+ 584:     <joint name="caster_rear_joint" type="ball">
+ 585:       <pose relative_to="base_link">-0.245 0 -0.125 0 0 0</pose>
+ 586:       <parent>base_link</parent>
+ 587:       <child>caster_rear</child>
+ 588:     </joint>
+ 589: 
+ 590:     <joint name="laser_joint" type="fixed">
+ 591:       <pose relative_to="base_link">0.075 0 0.185 0 0 0</pose>
+ 592:       <parent>base_link</parent>
+ 593:       <child>laser_frame</child>
+ 594:     </joint>
+ 595: 
+ 596:     <joint name="front_camera_joint" type="fixed">
+ 597:       <pose relative_to="base_link">0.31 0 0.045 0 0 0</pose>
+ 598:       <parent>base_link</parent>
+ 599:       <child>front_camera_link</child>
+ 600:     </joint>
+ 601:   </model>
+ 602: </sdf>
+
+====================================================================================================
+
+ФАЙЛ: ros2_ws\src\lidar_slam_robot\worlds\empty_room.sdf
+----------------------------------------------------------------------------------------------------
+   1: <?xml version="1.0" ?>
+   2: <sdf version="1.9">
+   3:   <world name="slam_room">
+   4:     <gravity>0 0 -9.8</gravity>
+   5:     <atmosphere type="adiabatic"/>
+   6: 
+   7:     <physics name="10ms" type="ode">
+   8:       <max_step_size>0.01</max_step_size>
+   9:       <real_time_factor>1.0</real_time_factor>
+  10:       <real_time_update_rate>100</real_time_update_rate>
+  11:     </physics>
+  12: 
+  13:     <plugin filename="ignition-gazebo-physics-system" name="ignition::gazebo::systems::Physics"/>
+  14:     <plugin filename="ignition-gazebo-user-commands-system" name="ignition::gazebo::systems::UserCommands"/>
+  15:     <plugin filename="ignition-gazebo-scene-broadcaster-system" name="ignition::gazebo::systems::SceneBroadcaster"/>
+  16:     <plugin filename="ignition-gazebo-sensors-system" name="ignition::gazebo::systems::Sensors">
+  17:       <render_engine>ogre</render_engine>
+  18:     </plugin>
+  19: 
+  20:     <scene>
+  21:       <ambient>0.7 0.7 0.7 1</ambient>
+  22:       <background>0.92 0.92 0.94 1</background>
+  23:       <grid>false</grid>
+  24:     </scene>
+  25: 
+  26:     <light name="sun" type="directional">
+  27:       <cast_shadows>false</cast_shadows>
+  28:       <pose>0 0 12 0 0 0</pose>
+  29:       <diffuse>0.95 0.95 0.95 1</diffuse>
+  30:       <direction>-0.35 0.15 -0.92</direction>
+  31:     </light>
+  32: 
+  33:     <model name="floor">
+  34:       <static>true</static>
+  35:       <link name="link">
+  36:         <collision name="collision">
+  37:           <pose>0 0 -0.05 0 0 0</pose>
+  38:           <geometry><box><size>20 20 0.1</size></box></geometry>
+  39:         </collision>
+  40:         <visual name="visual">
+  41:           <pose>0 0 -0.05 0 0 0</pose>
+  42:           <geometry><box><size>20 20 0.1</size></box></geometry>
+  43:           <material><ambient>0.84 0.84 0.84 1</ambient><diffuse>0.84 0.84 0.84 1</diffuse></material>
+  44:         </visual>
+  45:       </link>
+  46:     </model>
+  47: 
+  48:     <model name="walls">
+  49:       <static>true</static>
+  50:       <link name="link">
+  51:         <collision name="north_wall_col">
+  52:           <pose>0 10 1.25 0 0 0</pose>
+  53:           <geometry><box><size>20 0.25 2.5</size></box></geometry>
+  54:         </collision>
+  55:         <visual name="north_wall_vis">
+  56:           <pose>0 10 1.25 0 0 0</pose>
+  57:           <geometry><box><size>20 0.25 2.5</size></box></geometry>
+  58:           <material><ambient>0.72 0.72 0.76 1</ambient><diffuse>0.72 0.72 0.76 1</diffuse></material>
+  59:         </visual>
+  60: 
+  61:         <collision name="south_wall_col">
+  62:           <pose>0 -10 1.25 0 0 0</pose>
+  63:           <geometry><box><size>20 0.25 2.5</size></box></geometry>
+  64:         </collision>
+  65:         <visual name="south_wall_vis">
+  66:           <pose>0 -10 1.25 0 0 0</pose>
+  67:           <geometry><box><size>20 0.25 2.5</size></box></geometry>
+  68:           <material><ambient>0.72 0.72 0.76 1</ambient><diffuse>0.72 0.72 0.76 1</diffuse></material>
+  69:         </visual>
+  70: 
+  71:         <collision name="west_wall_col">
+  72:           <pose>-10 0 1.25 0 0 0</pose>
+  73:           <geometry><box><size>0.25 20 2.5</size></box></geometry>
+  74:         </collision>
+  75:         <visual name="west_wall_vis">
+  76:           <pose>-10 0 1.25 0 0 0</pose>
+  77:           <geometry><box><size>0.25 20 2.5</size></box></geometry>
+  78:           <material><ambient>0.72 0.72 0.76 1</ambient><diffuse>0.72 0.72 0.76 1</diffuse></material>
+  79:         </visual>
+  80: 
+  81:         <collision name="east_wall_col">
+  82:           <pose>10 0 1.25 0 0 0</pose>
+  83:           <geometry><box><size>0.25 20 2.5</size></box></geometry>
+  84:         </collision>
+  85:         <visual name="east_wall_vis">
+  86:           <pose>10 0 1.25 0 0 0</pose>
+  87:           <geometry><box><size>0.25 20 2.5</size></box></geometry>
+  88:           <material><ambient>0.72 0.72 0.76 1</ambient><diffuse>0.72 0.72 0.76 1</diffuse></material>
+  89:         </visual>
+  90:       </link>
+  91:     </model>
+  92: 
+  93:     <model name="start_marker">
+  94:       <static>true</static>
+  95:       <pose>-8.2 -8.2 0.01 0 0 0</pose>
+  96:       <link name="link">
+  97:         <visual name="visual">
+  98:           <geometry><box><size>0.8 0.8 0.02</size></box></geometry>
+  99:           <material><ambient>0.1 0.55 0.2 1</ambient><diffuse>0.1 0.55 0.2 1</diffuse></material>
+ 100:         </visual>
+ 101:       </link>
+ 102:     </model>
+ 103:   </world>
+ 104: </sdf>
+
+====================================================================================================
+
+ФАЙЛ: ros2_ws\src\lidar_slam_robot\worlds\obstacle_room.sdf
+----------------------------------------------------------------------------------------------------
+   1: <?xml version="1.0" ?>
+   2: <sdf version="1.9">
+   3:   <world name="slam_room">
+   4:     <gravity>0 0 -9.8</gravity>
+   5:     <atmosphere type="adiabatic"/>
+   6: 
+   7:     <physics name="10ms" type="ode">
+   8:       <max_step_size>0.01</max_step_size>
+   9:       <real_time_factor>1.0</real_time_factor>
+  10:       <real_time_update_rate>100</real_time_update_rate>
+  11:     </physics>
+  12: 
+  13:     <plugin filename="ignition-gazebo-physics-system" name="ignition::gazebo::systems::Physics"/>
+  14:     <plugin filename="ignition-gazebo-user-commands-system" name="ignition::gazebo::systems::UserCommands"/>
+  15:     <plugin filename="ignition-gazebo-scene-broadcaster-system" name="ignition::gazebo::systems::SceneBroadcaster"/>
+  16:     <plugin filename="ignition-gazebo-sensors-system" name="ignition::gazebo::systems::Sensors">
+  17:       <render_engine>ogre</render_engine>
+  18:     </plugin>
+  19: 
+  20:     <scene>
+  21:       <ambient>0.7 0.7 0.7 1</ambient>
+  22:       <background>0.92 0.92 0.94 1</background>
+  23:       <grid>false</grid>
+  24:     </scene>
+  25: 
+  26:     <light name="sun" type="directional">
+  27:       <cast_shadows>false</cast_shadows>
+  28:       <pose>0 0 12 0 0 0</pose>
+  29:       <diffuse>0.95 0.95 0.95 1</diffuse>
+  30:       <direction>-0.35 0.15 -0.92</direction>
+  31:     </light>
+  32: 
+  33:     <model name="floor">
+  34:       <static>true</static>
+  35:       <link name="link">
+  36:         <collision name="collision">
+  37:           <pose>0 0 -0.05 0 0 0</pose>
+  38:           <geometry><box><size>20 20 0.1</size></box></geometry>
+  39:         </collision>
+  40:         <visual name="visual">
+  41:           <pose>0 0 -0.05 0 0 0</pose>
+  42:           <geometry><box><size>20 20 0.1</size></box></geometry>
+  43:           <material><ambient>0.84 0.84 0.84 1</ambient><diffuse>0.84 0.84 0.84 1</diffuse></material>
+  44:         </visual>
+  45:       </link>
+  46:     </model>
+  47: 
+  48:     <model name="walls">
+  49:       <static>true</static>
+  50:       <link name="link">
+  51:         <collision name="north_wall_col"><pose>0 10 1.25 0 0 0</pose><geometry><box><size>20 0.25 2.5</size></box></geometry></collision>
+  52:         <visual name="north_wall_vis"><pose>0 10 1.25 0 0 0</pose><geometry><box><size>20 0.25 2.5</size></box></geometry><material><ambient>0.72 0.72 0.76 1</ambient><diffuse>0.72 0.72 0.76 1</diffuse></material></visual>
+  53:         <collision name="south_wall_col"><pose>0 -10 1.25 0 0 0</pose><geometry><box><size>20 0.25 2.5</size></box></geometry></collision>
+  54:         <visual name="south_wall_vis"><pose>0 -10 1.25 0 0 0</pose><geometry><box><size>20 0.25 2.5</size></box></geometry><material><ambient>0.72 0.72 0.76 1</ambient><diffuse>0.72 0.72 0.76 1</diffuse></material></visual>
+  55:         <collision name="west_wall_col"><pose>-10 0 1.25 0 0 0</pose><geometry><box><size>0.25 20 2.5</size></box></geometry></collision>
+  56:         <visual name="west_wall_vis"><pose>-10 0 1.25 0 0 0</pose><geometry><box><size>0.25 20 2.5</size></box></geometry><material><ambient>0.72 0.72 0.76 1</ambient><diffuse>0.72 0.72 0.76 1</diffuse></material></visual>
+  57:         <collision name="east_wall_col"><pose>10 0 1.25 0 0 0</pose><geometry><box><size>0.25 20 2.5</size></box></geometry></collision>
+  58:         <visual name="east_wall_vis"><pose>10 0 1.25 0 0 0</pose><geometry><box><size>0.25 20 2.5</size></box></geometry><material><ambient>0.72 0.72 0.76 1</ambient><diffuse>0.72 0.72 0.76 1</diffuse></material></visual>
+  59:       </link>
+  60:     </model>
+  61: 
+  62:     <model name="box_1">
+  63:       <static>true</static>
+  64:       <pose>-5.8 5.7 0.5 0 0 0.25</pose>
+  65:       <link name="link">
+  66:         <collision name="collision"><geometry><box><size>1.2 1.2 1.0</size></box></geometry></collision>
+  67:         <visual name="visual"><geometry><box><size>1.2 1.2 1.0</size></box></geometry><material><ambient>0.45 0.3 0.2 1</ambient><diffuse>0.45 0.3 0.2 1</diffuse></material></visual>
+  68:       </link>
+  69:     </model>
+  70: 
+  71:     <model name="box_2">
+  72:       <static>true</static>
+  73:       <pose>5.8 -5.7 0.5 0 0 -0.45</pose>
+  74:       <link name="link">
+  75:         <collision name="collision"><geometry><box><size>1.6 0.8 1.0</size></box></geometry></collision>
+  76:         <visual name="visual"><geometry><box><size>1.6 0.8 1.0</size></box></geometry><material><ambient>0.42 0.28 0.18 1</ambient><diffuse>0.42 0.28 0.18 1</diffuse></material></visual>
+  77:       </link>
+  78:     </model>
+  79: 
+  80:     <model name="pillar_1">
+  81:       <static>true</static>
+  82:       <pose>4.2 6.8 0.75 0 0 0</pose>
+  83:       <link name="link">
+  84:         <collision name="collision"><geometry><cylinder><radius>0.45</radius><length>1.5</length></cylinder></geometry></collision>
+  85:         <visual name="visual"><geometry><cylinder><radius>0.45</radius><length>1.5</length></cylinder></geometry><material><ambient>0.38 0.38 0.42 1</ambient><diffuse>0.38 0.38 0.42 1</diffuse></material></visual>
+  86:       </link>
+  87:     </model>
+  88: 
+  89:     <model name="pillar_2">
+  90:       <static>true</static>
+  91:       <pose>-4.8 -6.6 0.75 0 0 0</pose>
+  92:       <link name="link">
+  93:         <collision name="collision"><geometry><cylinder><radius>0.5</radius><length>1.5</length></cylinder></geometry></collision>
+  94:         <visual name="visual"><geometry><cylinder><radius>0.5</radius><length>1.5</length></cylinder></geometry><material><ambient>0.38 0.38 0.42 1</ambient><diffuse>0.38 0.38 0.42 1</diffuse></material></visual>
+  95:       </link>
+  96:     </model>
+  97: 
+  98:     <model name="start_marker">
+  99:       <static>true</static>
+ 100:       <pose>-8.2 -8.2 0.01 0 0 0</pose>
+ 101:       <link name="link">
+ 102:         <visual name="visual">
+ 103:           <geometry><box><size>0.8 0.8 0.02</size></box></geometry>
+ 104:           <material><ambient>0.1 0.55 0.2 1</ambient><diffuse>0.1 0.55 0.2 1</diffuse></material>
+ 105:         </visual>
+ 106:       </link>
+ 107:     </model>
+ 108:   </world>
+ 109: </sdf>
+
+====================================================================================================
+
+ФАЙЛ: ros2_ws\src\lidar_slam_robot\worlds\slam_room.sdf
+----------------------------------------------------------------------------------------------------
+   1: <?xml version="1.0" ?>
+   2: <sdf version="1.9">
+   3:   <world name="slam_room">
+   4:     <gravity>0 0 -9.8</gravity>
+   5:     <magnetic_field>6e-06 2.3e-05 -4.2e-05</magnetic_field>
+   6:     <atmosphere type="adiabatic"/>
+   7: 
+   8:     <physics name="10ms" type="ode">
+   9:       <max_step_size>0.01</max_step_size>
+  10:       <real_time_factor>1.0</real_time_factor>
+  11:       <real_time_update_rate>100</real_time_update_rate>
+  12:     </physics>
+  13: 
+  14:     <plugin
+  15:       filename="ignition-gazebo-physics-system"
+  16:       name="ignition::gazebo::systems::Physics"/>
+  17:     <plugin
+  18:       filename="ignition-gazebo-user-commands-system"
+  19:       name="ignition::gazebo::systems::UserCommands"/>
+  20:     <plugin
+  21:       filename="ignition-gazebo-scene-broadcaster-system"
+  22:       name="ignition::gazebo::systems::SceneBroadcaster"/>
+  23:     <plugin
+  24:       filename="ignition-gazebo-sensors-system"
+  25:       name="ignition::gazebo::systems::Sensors">
+  26:       <render_engine>ogre</render_engine>
+  27:     </plugin>
+  28: 
+  29:     <gui fullscreen="0">
+  30:       <plugin filename="MinimalScene" name="3D View">
+  31:         <gz-gui>
+  32:           <title>3D View</title>
+  33:           <property key="state" type="string">docked</property>
+  34:           <property key="showTitleBar" type="bool">false</property>
+  35:         </gz-gui>
+  36:         <engine>ogre</engine>
+  37:         <scene>scene</scene>
+  38:         <ambient_light>0.7 0.7 0.7</ambient_light>
+  39:         <background_color>0.8 0.8 0.8</background_color>
+  40:         <camera_pose>-16 -14 16 0 0.6 0.8</camera_pose>
+  41:       </plugin>
+  42:       <plugin filename="EntityContextMenuPlugin" name="Entity context menu"/>
+  43:       <plugin filename="GzSceneManager" name="Scene Manager"/>
+  44:       <plugin filename="InteractiveViewControl" name="Interactive view control"/>
+  45:       <plugin filename="SelectEntities" name="Select Entities"/>
+  46:       <plugin filename="VisualizationCapabilities" name="Visualization Capabilities"/>
+  47:       <plugin filename="WorldControl" name="World control"/>
+  48:       <plugin filename="WorldStats" name="World stats"/>
+  49:     </gui>
+  50: 
+  51:     <scene>
+  52:       <ambient>0.7 0.7 0.7 1</ambient>
+  53:       <background>0.92 0.92 0.94 1</background>
+  54:       <grid>false</grid>
+  55:     </scene>
+  56: 
+  57:     <light name="sun" type="directional">
+  58:       <cast_shadows>false</cast_shadows>
+  59:       <pose>0 0 12 0 0 0</pose>
+  60:       <diffuse>0.95 0.95 0.95 1</diffuse>
+  61:       <specular>0.2 0.2 0.2 1</specular>
+  62:       <attenuation>
+  63:         <range>100</range>
+  64:         <constant>0.9</constant>
+  65:         <linear>0.01</linear>
+  66:         <quadratic>0.001</quadratic>
+  67:       </attenuation>
+  68:       <direction>-0.35 0.15 -0.92</direction>
+  69:     </light>
+  70: 
+  71:     <model name="floor">
+  72:       <static>true</static>
+  73:       <link name="link">
+  74:         <collision name="collision">
+  75:           <geometry>
+  76:             <box>
+  77:               <size>20 20 0.1</size>
+  78:             </box>
+  79:           </geometry>
+  80:           <pose>0 0 -0.05 0 0 0</pose>
+  81:         </collision>
+  82:         <visual name="visual">
+  83:           <geometry>
+  84:             <box>
+  85:               <size>20 20 0.1</size>
+  86:             </box>
+  87:           </geometry>
+  88:           <pose>0 0 -0.05 0 0 0</pose>
+  89:           <material>
+  90:             <ambient>0.84 0.84 0.84 1</ambient>
+  91:             <diffuse>0.84 0.84 0.84 1</diffuse>
+  92:           </material>
+  93:         </visual>
+  94:       </link>
+  95:     </model>
+  96: 
+  97:     <model name="walls">
+  98:       <static>true</static>
+  99:       <link name="link">
+ 100:         <collision name="north_wall_col">
+ 101:           <pose>0 10 1.25 0 0 0</pose>
+ 102:           <geometry><box><size>20 0.25 2.5</size></box></geometry>
+ 103:         </collision>
+ 104:         <visual name="north_wall_vis">
+ 105:           <pose>0 10 1.25 0 0 0</pose>
+ 106:           <geometry><box><size>20 0.25 2.5</size></box></geometry>
+ 107:           <material><ambient>0.72 0.72 0.76 1</ambient><diffuse>0.72 0.72 0.76 1</diffuse></material>
+ 108:         </visual>
+ 109: 
+ 110:         <collision name="south_wall_col">
+ 111:           <pose>0 -10 1.25 0 0 0</pose>
+ 112:           <geometry><box><size>20 0.25 2.5</size></box></geometry>
+ 113:         </collision>
+ 114:         <visual name="south_wall_vis">
+ 115:           <pose>0 -10 1.25 0 0 0</pose>
+ 116:           <geometry><box><size>20 0.25 2.5</size></box></geometry>
+ 117:           <material><ambient>0.72 0.72 0.76 1</ambient><diffuse>0.72 0.72 0.76 1</diffuse></material>
+ 118:         </visual>
+ 119: 
+ 120:         <collision name="west_wall_col">
+ 121:           <pose>-10 0 1.25 0 0 0</pose>
+ 122:           <geometry><box><size>0.25 20 2.5</size></box></geometry>
+ 123:         </collision>
+ 124:         <visual name="west_wall_vis">
+ 125:           <pose>-10 0 1.25 0 0 0</pose>
+ 126:           <geometry><box><size>0.25 20 2.5</size></box></geometry>
+ 127:           <material><ambient>0.72 0.72 0.76 1</ambient><diffuse>0.72 0.72 0.76 1</diffuse></material>
+ 128:         </visual>
+ 129: 
+ 130:         <collision name="east_wall_col">
+ 131:           <pose>10 0 1.25 0 0 0</pose>
+ 132:           <geometry><box><size>0.25 20 2.5</size></box></geometry>
+ 133:         </collision>
+ 134:         <visual name="east_wall_vis">
+ 135:           <pose>10 0 1.25 0 0 0</pose>
+ 136:           <geometry><box><size>0.25 20 2.5</size></box></geometry>
+ 137:           <material><ambient>0.72 0.72 0.76 1</ambient><diffuse>0.72 0.72 0.76 1</diffuse></material>
+ 138:         </visual>
+ 139: 
+ 140:         <collision name="center_barrier_left_col">
+ 141:           <pose>-3 0 1.25 0 0 0</pose>
+ 142:           <geometry><box><size>8 0.25 2.5</size></box></geometry>
+ 143:         </collision>
+ 144:         <visual name="center_barrier_left_vis">
+ 145:           <pose>-3 0 1.25 0 0 0</pose>
+ 146:           <geometry><box><size>8 0.25 2.5</size></box></geometry>
+ 147:           <material><ambient>0.64 0.68 0.74 1</ambient><diffuse>0.64 0.68 0.74 1</diffuse></material>
+ 148:         </visual>
+ 149: 
+ 150:         <collision name="center_barrier_right_col">
+ 151:           <pose>5.5 0 1.25 0 0 0</pose>
+ 152:           <geometry><box><size>5 0.25 2.5</size></box></geometry>
+ 153:         </collision>
+ 154:         <visual name="center_barrier_right_vis">
+ 155:           <pose>5.5 0 1.25 0 0 0</pose>
+ 156:           <geometry><box><size>5 0.25 2.5</size></box></geometry>
+ 157:           <material><ambient>0.64 0.68 0.74 1</ambient><diffuse>0.64 0.68 0.74 1</diffuse></material>
+ 158:         </visual>
+ 159: 
+ 160:         <collision name="vertical_partition_lower_col">
+ 161:           <pose>0 -4 1.25 0 0 0</pose>
+ 162:           <geometry><box><size>0.25 8 2.5</size></box></geometry>
+ 163:         </collision>
+ 164:         <visual name="vertical_partition_lower_vis">
+ 165:           <pose>0 -4 1.25 0 0 0</pose>
+ 166:           <geometry><box><size>0.25 8 2.5</size></box></geometry>
+ 167:           <material><ambient>0.66 0.7 0.76 1</ambient><diffuse>0.66 0.7 0.76 1</diffuse></material>
+ 168:         </visual>
+ 169: 
+ 170:         <collision name="vertical_partition_upper_col">
+ 171:           <pose>0 6.5 1.25 0 0 0</pose>
+ 172:           <geometry><box><size>0.25 7 2.5</size></box></geometry>
+ 173:         </collision>
+ 174:         <visual name="vertical_partition_upper_vis">
+ 175:           <pose>0 6.5 1.25 0 0 0</pose>
+ 176:           <geometry><box><size>0.25 7 2.5</size></box></geometry>
+ 177:           <material><ambient>0.66 0.7 0.76 1</ambient><diffuse>0.66 0.7 0.76 1</diffuse></material>
+ 178:         </visual>
+ 179: 
+ 180:         <collision name="upper_cross_wall_col">
+ 181:           <pose>4 5 1.25 0 0 0</pose>
+ 182:           <geometry><box><size>8 0.25 2.5</size></box></geometry>
+ 183:         </collision>
+ 184:         <visual name="upper_cross_wall_vis">
+ 185:           <pose>4 5 1.25 0 0 0</pose>
+ 186:           <geometry><box><size>8 0.25 2.5</size></box></geometry>
+ 187:           <material><ambient>0.6 0.66 0.72 1</ambient><diffuse>0.6 0.66 0.72 1</diffuse></material>
+ 188:         </visual>
+ 189: 
+ 190:         <collision name="lower_cross_wall_col">
+ 191:           <pose>-4 -5 1.25 0 0 0</pose>
+ 192:           <geometry><box><size>8 0.25 2.5</size></box></geometry>
+ 193:         </collision>
+ 194:         <visual name="lower_cross_wall_vis">
+ 195:           <pose>-4 -5 1.25 0 0 0</pose>
+ 196:           <geometry><box><size>8 0.25 2.5</size></box></geometry>
+ 197:           <material><ambient>0.6 0.66 0.72 1</ambient><diffuse>0.6 0.66 0.72 1</diffuse></material>
+ 198:         </visual>
+ 199:       </link>
+ 200:     </model>
+ 201: 
+ 202:     <model name="crate_1">
+ 203:       <static>true</static>
+ 204:       <pose>-6 6 0.5 0 0 0.3</pose>
+ 205:       <link name="link">
+ 206:         <collision name="collision">
+ 207:           <geometry><box><size>1.2 1.2 1.0</size></box></geometry>
+ 208:         </collision>
+ 209:         <visual name="visual">
+ 210:           <geometry><box><size>1.2 1.2 1.0</size></box></geometry>
+ 211:           <material><ambient>0.45 0.3 0.2 1</ambient><diffuse>0.45 0.3 0.2 1</diffuse></material>
+ 212:         </visual>
+ 213:       </link>
+ 214:     </model>
+ 215: 
+ 216:     <model name="crate_2">
+ 217:       <static>true</static>
+ 218:       <pose>6 -6 0.5 0 0 -0.5</pose>
+ 219:       <link name="link">
+ 220:         <collision name="collision">
+ 221:           <geometry><box><size>1.6 0.8 1.0</size></box></geometry>
+ 222:         </collision>
+ 223:         <visual name="visual">
+ 224:           <geometry><box><size>1.6 0.8 1.0</size></box></geometry>
+ 225:           <material><ambient>0.42 0.28 0.18 1</ambient><diffuse>0.42 0.28 0.18 1</diffuse></material>
+ 226:         </visual>
+ 227:       </link>
+ 228:     </model>
+ 229: 
+ 230:     <model name="pillar_1">
+ 231:       <static>true</static>
+ 232:       <pose>4 8 0.75 0 0 0</pose>
+ 233:       <link name="link">
+ 234:         <collision name="collision">
+ 235:           <geometry><cylinder><radius>0.45</radius><length>1.5</length></cylinder></geometry>
+ 236:         </collision>
+ 237:         <visual name="visual">
+ 238:           <geometry><cylinder><radius>0.45</radius><length>1.5</length></cylinder></geometry>
+ 239:           <material><ambient>0.38 0.38 0.42 1</ambient><diffuse>0.38 0.38 0.42 1</diffuse></material>
+ 240:         </visual>
+ 241:       </link>
+ 242:     </model>
+ 243: 
+ 244:     <model name="pillar_2">
+ 245:       <static>true</static>
+ 246:       <pose>-5 -7 0.75 0 0 0</pose>
+ 247:       <link name="link">
+ 248:         <collision name="collision">
+ 249:           <geometry><cylinder><radius>0.5</radius><length>1.5</length></cylinder></geometry>
+ 250:         </collision>
+ 251:         <visual name="visual">
+ 252:           <geometry><cylinder><radius>0.5</radius><length>1.5</length></cylinder></geometry>
+ 253:           <material><ambient>0.38 0.38 0.42 1</ambient><diffuse>0.38 0.38 0.42 1</diffuse></material>
+ 254:         </visual>
+ 255:       </link>
+ 256:     </model>
+ 257: 
+ 258:     <model name="start_marker">
+ 259:       <static>true</static>
+ 260:       <pose>-8.2 -8.2 0.01 0 0 0</pose>
+ 261:       <link name="link">
+ 262:         <visual name="visual">
+ 263:           <geometry><box><size>0.8 0.8 0.02</size></box></geometry>
+ 264:           <material><ambient>0.1 0.55 0.2 1</ambient><diffuse>0.1 0.55 0.2 1</diffuse></material>
+ 265:         </visual>
+ 266:       </link>
+ 267:     </model>
+ 268:   </world>
+ 269: </sdf>
+
+====================================================================================================
+
+ФАЙЛ: ros2_ws\src\lidar_slam_robot\worlds\slam_room_complex_v2.sdf
+----------------------------------------------------------------------------------------------------
+   1: <?xml version="1.0" ?>
+   2: <sdf version="1.9">
+   3:   <world name="slam_room">
+   4:     <gravity>0 0 -9.8</gravity>
+   5:     <magnetic_field>6e-06 2.3e-05 -4.2e-05</magnetic_field>
+   6:     <atmosphere type="adiabatic"/>
+   7: 
+   8:     <physics name="10ms" type="ode">
+   9:       <max_step_size>0.01</max_step_size>
+  10:       <real_time_factor>1.0</real_time_factor>
+  11:       <real_time_update_rate>100</real_time_update_rate>
+  12:     </physics>
+  13: 
+  14:     <plugin filename="ignition-gazebo-physics-system" name="ignition::gazebo::systems::Physics"/>
+  15:     <plugin filename="ignition-gazebo-user-commands-system" name="ignition::gazebo::systems::UserCommands"/>
+  16:     <plugin filename="ignition-gazebo-scene-broadcaster-system" name="ignition::gazebo::systems::SceneBroadcaster"/>
+  17:     <plugin filename="ignition-gazebo-sensors-system" name="ignition::gazebo::systems::Sensors">
+  18:       <render_engine>ogre</render_engine>
+  19:     </plugin>
+  20: 
+  21:     <scene>
+  22:       <ambient>0.7 0.7 0.7 1</ambient>
+  23:       <background>0.92 0.92 0.94 1</background>
+  24:       <grid>false</grid>
+  25:     </scene>
+  26: 
+  27:     <light name="sun" type="directional">
+  28:       <cast_shadows>false</cast_shadows>
+  29:       <pose>0 0 12 0 0 0</pose>
+  30:       <diffuse>0.95 0.95 0.95 1</diffuse>
+  31:       <specular>0.2 0.2 0.2 1</specular>
+  32:       <attenuation>
+  33:         <range>100</range>
+  34:         <constant>0.9</constant>
+  35:         <linear>0.01</linear>
+  36:         <quadratic>0.001</quadratic>
+  37:       </attenuation>
+  38:       <direction>-0.35 0.15 -0.92</direction>
+  39:     </light>
+  40: 
+  41:     <model name="floor">
+  42:       <static>true</static>
+  43:       <link name="link">
+  44:         <collision name="collision">
+  45:           <pose>0 0 -0.05 0 0 0</pose>
+  46:           <geometry><box><size>20 20 0.1</size></box></geometry>
+  47:         </collision>
+  48:         <visual name="visual">
+  49:           <pose>0 0 -0.05 0 0 0</pose>
+  50:           <geometry><box><size>20 20 0.1</size></box></geometry>
+  51:           <material><ambient>0.84 0.84 0.84 1</ambient><diffuse>0.84 0.84 0.84 1</diffuse></material>
+  52:         </visual>
+  53:       </link>
+  54:     </model>
+  55: 
+  56:     <model name="walls">
+  57:       <static>true</static>
+  58:       <link name="link">
+  59:         <collision name="north_wall_col"><pose>0 10 1.25 0 0 0</pose><geometry><box><size>20 0.25 2.5</size></box></geometry></collision>
+  60:         <visual name="north_wall_vis"><pose>0 10 1.25 0 0 0</pose><geometry><box><size>20 0.25 2.5</size></box></geometry><material><ambient>0.72 0.72 0.76 1</ambient><diffuse>0.72 0.72 0.76 1</diffuse></material></visual>
+  61: 
+  62:         <collision name="south_wall_col"><pose>0 -10 1.25 0 0 0</pose><geometry><box><size>20 0.25 2.5</size></box></geometry></collision>
+  63:         <visual name="south_wall_vis"><pose>0 -10 1.25 0 0 0</pose><geometry><box><size>20 0.25 2.5</size></box></geometry><material><ambient>0.72 0.72 0.76 1</ambient><diffuse>0.72 0.72 0.76 1</diffuse></material></visual>
+  64: 
+  65:         <collision name="west_wall_col"><pose>-10 0 1.25 0 0 0</pose><geometry><box><size>0.25 20 2.5</size></box></geometry></collision>
+  66:         <visual name="west_wall_vis"><pose>-10 0 1.25 0 0 0</pose><geometry><box><size>0.25 20 2.5</size></box></geometry><material><ambient>0.72 0.72 0.76 1</ambient><diffuse>0.72 0.72 0.76 1</diffuse></material></visual>
+  67: 
+  68:         <collision name="east_wall_col"><pose>10 0 1.25 0 0 0</pose><geometry><box><size>0.25 20 2.5</size></box></geometry></collision>
+  69:         <visual name="east_wall_vis"><pose>10 0 1.25 0 0 0</pose><geometry><box><size>0.25 20 2.5</size></box></geometry><material><ambient>0.72 0.72 0.76 1</ambient><diffuse>0.72 0.72 0.76 1</diffuse></material></visual>
+  70: 
+  71:         <collision name="center_barrier_left_col"><pose>-3 0 1.25 0 0 0</pose><geometry><box><size>8 0.25 2.5</size></box></geometry></collision>
+  72:         <visual name="center_barrier_left_vis"><pose>-3 0 1.25 0 0 0</pose><geometry><box><size>8 0.25 2.5</size></box></geometry><material><ambient>0.64 0.68 0.74 1</ambient><diffuse>0.64 0.68 0.74 1</diffuse></material></visual>
+  73: 
+  74:         <collision name="center_barrier_right_col"><pose>5.5 0 1.25 0 0 0</pose><geometry><box><size>5 0.25 2.5</size></box></geometry></collision>
+  75:         <visual name="center_barrier_right_vis"><pose>5.5 0 1.25 0 0 0</pose><geometry><box><size>5 0.25 2.5</size></box></geometry><material><ambient>0.64 0.68 0.74 1</ambient><diffuse>0.64 0.68 0.74 1</diffuse></material></visual>
+  76: 
+  77:         <collision name="vertical_partition_lower_col"><pose>0 -4 1.25 0 0 0</pose><geometry><box><size>0.25 8 2.5</size></box></geometry></collision>
+  78:         <visual name="vertical_partition_lower_vis"><pose>0 -4 1.25 0 0 0</pose><geometry><box><size>0.25 8 2.5</size></box></geometry><material><ambient>0.66 0.7 0.76 1</ambient><diffuse>0.66 0.7 0.76 1</diffuse></material></visual>
+  79: 
+  80:         <collision name="vertical_partition_upper_col"><pose>0 6.5 1.25 0 0 0</pose><geometry><box><size>0.25 7 2.5</size></box></geometry></collision>
+  81:         <visual name="vertical_partition_upper_vis"><pose>0 6.5 1.25 0 0 0</pose><geometry><box><size>0.25 7 2.5</size></box></geometry><material><ambient>0.66 0.7 0.76 1</ambient><diffuse>0.66 0.7 0.76 1</diffuse></material></visual>
+  82: 
+  83:         <collision name="upper_cross_wall_col"><pose>4 5 1.25 0 0 0</pose><geometry><box><size>8 0.25 2.5</size></box></geometry></collision>
+  84:         <visual name="upper_cross_wall_vis"><pose>4 5 1.25 0 0 0</pose><geometry><box><size>8 0.25 2.5</size></box></geometry><material><ambient>0.6 0.66 0.72 1</ambient><diffuse>0.6 0.66 0.72 1</diffuse></material></visual>
+  85: 
+  86:         <collision name="lower_cross_wall_col"><pose>-4 -5 1.25 0 0 0</pose><geometry><box><size>8 0.25 2.5</size></box></geometry></collision>
+  87:         <visual name="lower_cross_wall_vis"><pose>-4 -5 1.25 0 0 0</pose><geometry><box><size>8 0.25 2.5</size></box></geometry><material><ambient>0.6 0.66 0.72 1</ambient><diffuse>0.6 0.66 0.72 1</diffuse></material></visual>
+  88: 
+  89:         <collision name="added_short_wall_upper_left_col"><pose>-5.0 4.2 1.25 0 0 1.5708</pose><geometry><box><size>2.5 0.22 2.5</size></box></geometry></collision>
+  90:         <visual name="added_short_wall_upper_left_vis"><pose>-5.0 4.2 1.25 0 0 1.5708</pose><geometry><box><size>2.5 0.22 2.5</size></box></geometry><material><ambient>0.55 0.61 0.68 1</ambient><diffuse>0.55 0.61 0.68 1</diffuse></material></visual>
+  91: 
+  92:         <collision name="added_short_wall_lower_right_col"><pose>4.8 -3.5 1.25 0 0 0</pose><geometry><box><size>2.4 0.22 2.5</size></box></geometry></collision>
+  93:         <visual name="added_short_wall_lower_right_vis"><pose>4.8 -3.5 1.25 0 0 0</pose><geometry><box><size>2.4 0.22 2.5</size></box></geometry><material><ambient>0.55 0.61 0.68 1</ambient><diffuse>0.55 0.61 0.68 1</diffuse></material></visual>
+  94:       </link>
+  95:     </model>
+  96: 
+  97:     <model name="crate_1"><static>true</static><pose>-6 6 0.5 0 0 0.3</pose><link name="link"><collision name="collision"><geometry><box><size>1.2 1.2 1.0</size></box></geometry></collision><visual name="visual"><geometry><box><size>1.2 1.2 1.0</size></box></geometry><material><ambient>0.45 0.3 0.2 1</ambient><diffuse>0.45 0.3 0.2 1</diffuse></material></visual></link></model>
+  98:     <model name="crate_2"><static>true</static><pose>6 -6 0.5 0 0 -0.5</pose><link name="link"><collision name="collision"><geometry><box><size>1.6 0.8 1.0</size></box></geometry></collision><visual name="visual"><geometry><box><size>1.6 0.8 1.0</size></box></geometry><material><ambient>0.42 0.28 0.18 1</ambient><diffuse>0.42 0.28 0.18 1</diffuse></material></visual></link></model>
+  99:     <model name="crate_3"><static>true</static><pose>-7.1 -2.6 0.45 0 0 0.75</pose><link name="link"><collision name="collision"><geometry><box><size>0.9 1.5 0.9</size></box></geometry></collision><visual name="visual"><geometry><box><size>0.9 1.5 0.9</size></box></geometry><material><ambient>0.48 0.34 0.22 1</ambient><diffuse>0.48 0.34 0.22 1</diffuse></material></visual></link></model>
+ 100:     <model name="crate_4"><static>true</static><pose>6.4 3.4 0.45 0 0 0.45</pose><link name="link"><collision name="collision"><geometry><box><size>1.1 0.9 0.9</size></box></geometry></collision><visual name="visual"><geometry><box><size>1.1 0.9 0.9</size></box></geometry><material><ambient>0.46 0.32 0.22 1</ambient><diffuse>0.46 0.32 0.22 1</diffuse></material></visual></link></model>
+ 101: 
+ 102:     <model name="pillar_1"><static>true</static><pose>4 8 0.75 0 0 0</pose><link name="link"><collision name="collision"><geometry><cylinder><radius>0.45</radius><length>1.5</length></cylinder></geometry></collision><visual name="visual"><geometry><cylinder><radius>0.45</radius><length>1.5</length></cylinder></geometry><material><ambient>0.38 0.38 0.42 1</ambient><diffuse>0.38 0.38 0.42 1</diffuse></material></visual></link></model>
+ 103:     <model name="pillar_2"><static>true</static><pose>-5 -7 0.75 0 0 0</pose><link name="link"><collision name="collision"><geometry><cylinder><radius>0.5</radius><length>1.5</length></cylinder></geometry></collision><visual name="visual"><geometry><cylinder><radius>0.5</radius><length>1.5</length></cylinder></geometry><material><ambient>0.38 0.38 0.42 1</ambient><diffuse>0.38 0.38 0.42 1</diffuse></material></visual></link></model>
+ 104:     <model name="pillar_3"><static>true</static><pose>-6.8 4.8 0.65 0 0 0</pose><link name="link"><collision name="collision"><geometry><cylinder><radius>0.35</radius><length>1.3</length></cylinder></geometry></collision><visual name="visual"><geometry><cylinder><radius>0.35</radius><length>1.3</length></cylinder></geometry><material><ambient>0.34 0.36 0.42 1</ambient><diffuse>0.34 0.36 0.42 1</diffuse></material></visual></link></model>
+ 105:     <model name="pillar_4"><static>true</static><pose>3.2 -1.7 0.65 0 0 0</pose><link name="link"><collision name="collision"><geometry><cylinder><radius>0.35</radius><length>1.3</length></cylinder></geometry></collision><visual name="visual"><geometry><cylinder><radius>0.35</radius><length>1.3</length></cylinder></geometry><material><ambient>0.34 0.36 0.42 1</ambient><diffuse>0.34 0.36 0.42 1</diffuse></material></visual></link></model>
+ 106: 
+ 107:     <model name="start_marker">
+ 108:       <static>true</static>
+ 109:       <pose>-8.2 -8.2 0.01 0 0 0</pose>
+ 110:       <link name="link">
+ 111:         <visual name="visual">
+ 112:           <geometry><box><size>0.8 0.8 0.02</size></box></geometry>
+ 113:           <material><ambient>0.1 0.55 0.2 1</ambient><diffuse>0.1 0.55 0.2 1</diffuse></material>
+ 114:         </visual>
+ 115:       </link>
+ 116:     </model>
+ 117:   </world>
+ 118: </sdf>
+
+====================================================================================================
+
+ФАЙЛ: ros2_ws\src\lidar_slam_robot\worlds\slam_room_complex_v3.sdf
+----------------------------------------------------------------------------------------------------
+   1: <?xml version="1.0" ?>
+   2: <sdf version="1.9">
+   3:   <world name="slam_room">
+   4:     <gravity>0 0 -9.8</gravity>
+   5:     <magnetic_field>6e-06 2.3e-05 -4.2e-05</magnetic_field>
+   6:     <atmosphere type="adiabatic"/>
+   7: 
+   8:     <physics name="10ms" type="ode">
+   9:       <max_step_size>0.01</max_step_size>
+  10:       <real_time_factor>1.0</real_time_factor>
+  11:       <real_time_update_rate>100</real_time_update_rate>
+  12:     </physics>
+  13: 
+  14:     <plugin filename="ignition-gazebo-physics-system" name="ignition::gazebo::systems::Physics"/>
+  15:     <plugin filename="ignition-gazebo-user-commands-system" name="ignition::gazebo::systems::UserCommands"/>
+  16:     <plugin filename="ignition-gazebo-scene-broadcaster-system" name="ignition::gazebo::systems::SceneBroadcaster"/>
+  17:     <plugin filename="ignition-gazebo-sensors-system" name="ignition::gazebo::systems::Sensors">
+  18:       <render_engine>ogre</render_engine>
+  19:     </plugin>
+  20: 
+  21:     <scene>
+  22:       <ambient>0.7 0.7 0.7 1</ambient>
+  23:       <background>0.92 0.92 0.94 1</background>
+  24:       <grid>false</grid>
+  25:     </scene>
+  26: 
+  27:     <light name="sun" type="directional">
+  28:       <cast_shadows>false</cast_shadows>
+  29:       <pose>0 0 12 0 0 0</pose>
+  30:       <diffuse>0.95 0.95 0.95 1</diffuse>
+  31:       <specular>0.2 0.2 0.2 1</specular>
+  32:       <attenuation>
+  33:         <range>100</range>
+  34:         <constant>0.9</constant>
+  35:         <linear>0.01</linear>
+  36:         <quadratic>0.001</quadratic>
+  37:       </attenuation>
+  38:       <direction>-0.35 0.15 -0.92</direction>
+  39:     </light>
+  40: 
+  41:     <model name="floor">
+  42:       <static>true</static>
+  43:       <link name="link">
+  44:         <collision name="collision">
+  45:           <pose>0 0 -0.05 0 0 0</pose>
+  46:           <geometry><box><size>20 20 0.1</size></box></geometry>
+  47:         </collision>
+  48:         <visual name="visual">
+  49:           <pose>0 0 -0.05 0 0 0</pose>
+  50:           <geometry><box><size>20 20 0.1</size></box></geometry>
+  51:           <material><ambient>0.84 0.84 0.84 1</ambient><diffuse>0.84 0.84 0.84 1</diffuse></material>
+  52:         </visual>
+  53:       </link>
+  54:     </model>
+  55: 
+  56:     <model name="walls">
+  57:       <static>true</static>
+  58:       <link name="link">
+  59:         <collision name="north_wall_col"><pose>0 10 1.25 0 0 0</pose><geometry><box><size>20 0.25 2.5</size></box></geometry></collision>
+  60:         <visual name="north_wall_vis"><pose>0 10 1.25 0 0 0</pose><geometry><box><size>20 0.25 2.5</size></box></geometry><material><ambient>0.72 0.72 0.76 1</ambient><diffuse>0.72 0.72 0.76 1</diffuse></material></visual>
+  61: 
+  62:         <collision name="south_wall_col"><pose>0 -10 1.25 0 0 0</pose><geometry><box><size>20 0.25 2.5</size></box></geometry></collision>
+  63:         <visual name="south_wall_vis"><pose>0 -10 1.25 0 0 0</pose><geometry><box><size>20 0.25 2.5</size></box></geometry><material><ambient>0.72 0.72 0.76 1</ambient><diffuse>0.72 0.72 0.76 1</diffuse></material></visual>
+  64: 
+  65:         <collision name="west_wall_col"><pose>-10 0 1.25 0 0 0</pose><geometry><box><size>0.25 20 2.5</size></box></geometry></collision>
+  66:         <visual name="west_wall_vis"><pose>-10 0 1.25 0 0 0</pose><geometry><box><size>0.25 20 2.5</size></box></geometry><material><ambient>0.72 0.72 0.76 1</ambient><diffuse>0.72 0.72 0.76 1</diffuse></material></visual>
+  67: 
+  68:         <collision name="east_wall_col"><pose>10 0 1.25 0 0 0</pose><geometry><box><size>0.25 20 2.5</size></box></geometry></collision>
+  69:         <visual name="east_wall_vis"><pose>10 0 1.25 0 0 0</pose><geometry><box><size>0.25 20 2.5</size></box></geometry><material><ambient>0.72 0.72 0.76 1</ambient><diffuse>0.72 0.72 0.76 1</diffuse></material></visual>
+  70: 
+  71:         <collision name="lower_left_barrier_col"><pose>-5.2 -4.5 1.25 0 0 0</pose><geometry><box><size>7.0 0.25 2.5</size></box></geometry></collision>
+  72:         <visual name="lower_left_barrier_vis"><pose>-5.2 -4.5 1.25 0 0 0</pose><geometry><box><size>7.0 0.25 2.5</size></box></geometry><material><ambient>0.58 0.64 0.72 1</ambient><diffuse>0.58 0.64 0.72 1</diffuse></material></visual>
+  73: 
+  74:         <collision name="lower_right_barrier_col"><pose>4.6 -3.0 1.25 0 0 0</pose><geometry><box><size>7.0 0.25 2.5</size></box></geometry></collision>
+  75:         <visual name="lower_right_barrier_vis"><pose>4.6 -3.0 1.25 0 0 0</pose><geometry><box><size>7.0 0.25 2.5</size></box></geometry><material><ambient>0.58 0.64 0.72 1</ambient><diffuse>0.58 0.64 0.72 1</diffuse></material></visual>
+  76: 
+  77:         <collision name="upper_left_barrier_col"><pose>-4.2 3.2 1.25 0 0 0</pose><geometry><box><size>7.5 0.25 2.5</size></box></geometry></collision>
+  78:         <visual name="upper_left_barrier_vis"><pose>-4.2 3.2 1.25 0 0 0</pose><geometry><box><size>7.5 0.25 2.5</size></box></geometry><material><ambient>0.56 0.62 0.7 1</ambient><diffuse>0.56 0.62 0.7 1</diffuse></material></visual>
+  79: 
+  80:         <collision name="upper_right_barrier_col"><pose>5.2 4.2 1.25 0 0 0</pose><geometry><box><size>6.0 0.25 2.5</size></box></geometry></collision>
+  81:         <visual name="upper_right_barrier_vis"><pose>5.2 4.2 1.25 0 0 0</pose><geometry><box><size>6.0 0.25 2.5</size></box></geometry><material><ambient>0.56 0.62 0.7 1</ambient><diffuse>0.56 0.62 0.7 1</diffuse></material></visual>
+  82: 
+  83:         <collision name="center_lower_vertical_col"><pose>0 -6.9 1.25 0 0 0</pose><geometry><box><size>0.25 4.0 2.5</size></box></geometry></collision>
+  84:         <visual name="center_lower_vertical_vis"><pose>0 -6.9 1.25 0 0 0</pose><geometry><box><size>0.25 4.0 2.5</size></box></geometry><material><ambient>0.62 0.68 0.74 1</ambient><diffuse>0.62 0.68 0.74 1</diffuse></material></visual>
+  85: 
+  86:         <collision name="center_upper_vertical_col"><pose>0.4 0.3 1.25 0 0 0</pose><geometry><box><size>0.25 5.4 2.5</size></box></geometry></collision>
+  87:         <visual name="center_upper_vertical_vis"><pose>0.4 0.3 1.25 0 0 0</pose><geometry><box><size>0.25 5.4 2.5</size></box></geometry><material><ambient>0.62 0.68 0.74 1</ambient><diffuse>0.62 0.68 0.74 1</diffuse></material></visual>
+  88: 
+  89:         <collision name="right_vertical_col"><pose>3.0 0.0 1.25 0 0 0</pose><geometry><box><size>0.25 6.2 2.5</size></box></geometry></collision>
+  90:         <visual name="right_vertical_vis"><pose>3.0 0.0 1.25 0 0 0</pose><geometry><box><size>0.25 6.2 2.5</size></box></geometry><material><ambient>0.62 0.68 0.74 1</ambient><diffuse>0.62 0.68 0.74 1</diffuse></material></visual>
+  91: 
+  92:         <collision name="upper_left_vertical_col"><pose>-6.2 6.4 1.25 0 0 0</pose><geometry><box><size>0.25 4.3 2.5</size></box></geometry></collision>
+  93:         <visual name="upper_left_vertical_vis"><pose>-6.2 6.4 1.25 0 0 0</pose><geometry><box><size>0.25 4.3 2.5</size></box></geometry><material><ambient>0.62 0.68 0.74 1</ambient><diffuse>0.62 0.68 0.74 1</diffuse></material></visual>
+  94: 
+  95:         <collision name="lower_right_vertical_col"><pose>6.8 -6.5 1.25 0 0 0</pose><geometry><box><size>0.25 2.2 2.5</size></box></geometry></collision>
+  96:         <visual name="lower_right_vertical_vis"><pose>6.8 -6.5 1.25 0 0 0</pose><geometry><box><size>0.25 2.2 2.5</size></box></geometry><material><ambient>0.62 0.68 0.74 1</ambient><diffuse>0.62 0.68 0.74 1</diffuse></material></visual>
+  97:       </link>
+  98:     </model>
+  99: 
+ 100:     <model name="crate_1"><static>true</static><pose>-7.0 1.0 0.5 0 0 0.6</pose><link name="link"><collision name="collision"><geometry><box><size>1.0 1.4 1.0</size></box></geometry></collision><visual name="visual"><geometry><box><size>1.0 1.4 1.0</size></box></geometry><material><ambient>0.45 0.3 0.2 1</ambient><diffuse>0.45 0.3 0.2 1</diffuse></material></visual></link></model>
+ 101:     <model name="crate_2"><static>true</static><pose>5.0 6.8 0.5 0 0 -0.5</pose><link name="link"><collision name="collision"><geometry><box><size>1.4 0.8 1.0</size></box></geometry></collision><visual name="visual"><geometry><box><size>1.4 0.8 1.0</size></box></geometry><material><ambient>0.42 0.28 0.18 1</ambient><diffuse>0.42 0.28 0.18 1</diffuse></material></visual></link></model>
+ 102:     <model name="crate_3"><static>true</static><pose>-2.2 -7.0 0.45 0 0 0.8</pose><link name="link"><collision name="collision"><geometry><box><size>0.9 1.2 0.9</size></box></geometry></collision><visual name="visual"><geometry><box><size>0.9 1.2 0.9</size></box></geometry><material><ambient>0.48 0.34 0.22 1</ambient><diffuse>0.48 0.34 0.22 1</diffuse></material></visual></link></model>
+ 103:     <model name="crate_4"><static>true</static><pose>7.2 0.4 0.45 0 0 0.25</pose><link name="link"><collision name="collision"><geometry><box><size>1.0 1.0 0.9</size></box></geometry></collision><visual name="visual"><geometry><box><size>1.0 1.0 0.9</size></box></geometry><material><ambient>0.46 0.32 0.22 1</ambient><diffuse>0.46 0.32 0.22 1</diffuse></material></visual></link></model>
+ 104: 
+ 105:     <model name="pillar_1"><static>true</static><pose>-8.0 6.2 0.7 0 0 0</pose><link name="link"><collision name="collision"><geometry><cylinder><radius>0.42</radius><length>1.4</length></cylinder></geometry></collision><visual name="visual"><geometry><cylinder><radius>0.42</radius><length>1.4</length></cylinder></geometry><material><ambient>0.36 0.38 0.42 1</ambient><diffuse>0.36 0.38 0.42 1</diffuse></material></visual></link></model>
+ 106:     <model name="pillar_2"><static>true</static><pose>1.6 6.8 0.7 0 0 0</pose><link name="link"><collision name="collision"><geometry><cylinder><radius>0.38</radius><length>1.4</length></cylinder></geometry></collision><visual name="visual"><geometry><cylinder><radius>0.38</radius><length>1.4</length></cylinder></geometry><material><ambient>0.36 0.38 0.42 1</ambient><diffuse>0.36 0.38 0.42 1</diffuse></material></visual></link></model>
+ 107:     <model name="pillar_3"><static>true</static><pose>5.5 -5.5 0.7 0 0 0</pose><link name="link"><collision name="collision"><geometry><cylinder><radius>0.42</radius><length>1.4</length></cylinder></geometry></collision><visual name="visual"><geometry><cylinder><radius>0.42</radius><length>1.4</length></cylinder></geometry><material><ambient>0.36 0.38 0.42 1</ambient><diffuse>0.36 0.38 0.42 1</diffuse></material></visual></link></model>
+ 108: 
+ 109:     <model name="start_marker">
+ 110:       <static>true</static>
+ 111:       <pose>-8.2 -8.2 0.01 0 0 0</pose>
+ 112:       <link name="link">
+ 113:         <visual name="visual">
+ 114:           <geometry><box><size>0.8 0.8 0.02</size></box></geometry>
+ 115:           <material><ambient>0.1 0.55 0.2 1</ambient><diffuse>0.1 0.55 0.2 1</diffuse></material>
+ 116:         </visual>
+ 117:       </link>
+ 118:     </model>
+ 119:   </world>
+ 120: </sdf>
+
+====================================================================================================
+
