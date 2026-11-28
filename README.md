@@ -1,119 +1,126 @@
-# LiDAR SLAM робот для Gazebo и ROS 2 Humble
+# LiDAR SLAM Robot
 
-Учебный проект ROS 2/Gazebo для SLAM-навигации мобильного робота с 2D LiDAR.
+Учебный проект на ROS 2 Humble и Gazebo Sim: симуляция мобильного робота с 2D LiDAR, построение карты помещения и управление роботом вручную или по маршруту.
 
-## Что внутри
+## Возможности
 
-```text
-ros2_ws/src/lidar_slam_robot/
-  config/      # bridge, SLAM Toolbox, RViz
-  launch/      # запуск симуляции и SLAM
-  models/      # SDF-модель робота
-  worlds/      # SDF-сцены
-  lidar_slam_robot/
-    keyboard_teleop.py
-    odom_to_tf.py
-    patrol_commander.py
+- Модель дифференциального робота и несколько тестовых миров Gazebo.
+- Обмен данными между Gazebo и ROS 2 через `ros_gz_bridge`.
+- Построение карты с помощью SLAM Toolbox.
+- Управление с клавиатуры и запуск экспериментальных маршрутов.
+- Сохранение карт, траекторий, rosbag и метаданных эксперимента.
+- Дополнительные сценарии для WSL 2 и нативного Gazebo на Windows.
 
-scripts/       # сборка, запуск, управление и сохранение карт
-maps/          # примеры карт
-```
+## Требования
 
-## Быстрый старт
+Основной сценарий рассчитан на Ubuntu 22.04, ROS 2 Humble и Gazebo Sim через `ros_gz`. На Windows рекомендуется запускать ROS 2 в WSL 2, а репозиторий хранить внутри файловой системы Ubuntu, например в `~/lidar`.
 
-Рекомендуемая среда: Ubuntu 22.04, ROS 2 Humble, Gazebo через `ros_gz`.
-Лучше запускать проект в Ubuntu VM или на Linux-диске, а не на общей Windows-папке.
+Если ROS 2 Humble и зависимости уже установлены, пропустите установочный скрипт.
+
+## Быстрый запуск
+
+В Ubuntu 22.04 или терминале Ubuntu в WSL 2:
 
 ```bash
-cd ~/lidar
+git clone https://github.com/s22dgorskiystar/lidar.git
+cd lidar
+
+# Выполнить один раз на новой системе; скрипт устанавливает системные пакеты через sudo.
 ./scripts/install_ubuntu_vm_deps.sh
+
 source /opt/ros/humble/setup.bash
 ./scripts/build_linux.sh
 ./scripts/run_sim_linux.sh
 ```
 
-Для WSL:
-
-```powershell
-wsl.exe -- bash -lc "cd /mnt/d/lidar && ./scripts/build_wsl.sh"
-```
+Для запуска RViz вместе с симуляцией:
 
 ```bash
-cd /mnt/d/lidar
-./scripts/run_sim_wsl.sh
+./scripts/run_sim_linux.sh use_rviz:=true
 ```
 
-## Управление роботом
+### Управление с клавиатуры
 
-Запустите симуляцию в одном терминале, а во втором:
+Оставьте симуляцию запущенной и откройте второй терминал:
 
 ```bash
 cd ~/lidar
+source /opt/ros/humble/setup.bash
 ./scripts/run_teleop_linux.sh
 ```
 
-Клавиши:
+Клавиши управления:
 
-```text
-w / s      вперед / назад
-a / d      поворот влево / вправо
-space, x   остановка
-+ / -      линейная скорость
-[ / ]      угловая скорость
-h          справка
-Ctrl+C     выход
-```
+| Клавиша | Действие |
+| --- | --- |
+| `W` / `S` | Вперёд / назад |
+| `A` / `D` | Поворот влево / вправо |
+| `Space` или `X` | Остановить робота |
+| `+` / `-` | Изменить линейную скорость |
+| `[` / `]` | Изменить угловую скорость |
+| `H` | Показать справку |
+| `Ctrl+C` | Выйти |
 
-Не включайте ручное управление одновременно с `autostart_drive:=true`, потому что оба узла публикуют команды в `/cmd_vel`.
+Не запускайте ручное управление одновременно с `autostart_drive:=true`: оба узла публикуют команды в `/cmd_vel`.
 
-## Сохранение карты
+### Сохранение карты
 
-После запуска SLAM:
+Пока SLAM работает, выполните в отдельном терминале:
 
 ```bash
 cd ~/lidar
+source /opt/ros/humble/setup.bash
 ./scripts/save_map_linux.sh
 ```
 
-Карты сохраняются в `results/maps/`.
+Скрипт сохраняет карту в `results/maps/`. Эта папка не отслеживается Git.
 
-## Экспериментальные сценарии
+## Сценарии экспериментов
 
-Доступны три комнаты:
-
-- `empty` - пустая комната 20 x 20 м.
-- `obstacle` - комната с коробками и колоннами.
-- `complex` - комната с перегородками и препятствиями.
-
-Пример запуска:
+В WSL 2 можно запустить автоматический маршрут, записать данные и сохранить карту:
 
 ```bash
-cd ~/lidar
 ./scripts/run_wsl_slam_scenario_map.sh empty 180
 ./scripts/run_wsl_slam_scenario_map.sh obstacle 180
 ./scripts/run_wsl_slam_scenario_map.sh complex 300
 ```
 
-Скрипты записывают ROS-топики, метаданные и итоговую карту в `results/`.
+Сценарий принимает название мира и длительность в секундах. По умолчанию доступны `empty`, `obstacle` и `complex`. Скрипт сохраняет карты в `results/maps/`, rosbag в `results/bags/`, а параметры запуска — в `results/metadata/`.
 
-## Windows Gazebo
+## Нативный Gazebo на Windows
 
-В проекте также есть отдельная тестовая среда для нативного `gz-sim` в Windows.
+В репозитории есть экспериментальные PowerShell-сценарии для нативного `gz-sim`. Запускайте команды из корневой папки проекта:
 
 ```powershell
-powershell -ExecutionPolicy Bypass -File D:\lidar\scripts\start_win_gz_empty.ps1
-powershell -ExecutionPolicy Bypass -File D:\lidar\scripts\start_win_gz_project.ps1
-powershell -ExecutionPolicy Bypass -File D:\lidar\scripts\start_win_gz_project_with_teleop.ps1
+powershell -ExecutionPolicy Bypass -File .\scripts\start_win_gz_empty.ps1
+powershell -ExecutionPolicy Bypass -File .\scripts\start_win_gz_project.ps1
+powershell -ExecutionPolicy Bypass -File .\scripts\start_win_gz_project_with_teleop.ps1
 ```
 
-Сохранить траекторию:
+Для сохранения траектории:
 
 ```powershell
-powershell -ExecutionPolicy Bypass -File D:\lidar\scripts\save_win_gz_trajectory.ps1 -DurationSec 30
+powershell -ExecutionPolicy Bypass -File .\scripts\save_win_gz_trajectory.ps1 -DurationSec 30
 ```
 
 Остановить Gazebo:
 
 ```powershell
-powershell -ExecutionPolicy Bypass -File D:\lidar\scripts\stop_win_gz.ps1
+powershell -ExecutionPolicy Bypass -File .\scripts\stop_win_gz.ps1
+```
+
+## Структура проекта
+
+```text
+ros2_ws/src/lidar_slam_robot/
+  config/              # Настройки bridge, SLAM Toolbox и RViz
+  launch/              # Запуск симуляции и SLAM
+  lidar_slam_robot/    # Узлы ROS 2
+  models/              # Модели Gazebo
+  urdf/                # Описание робота
+  worlds/              # Тестовые сцены
+
+scripts/               # Сборка, запуск, управление и анализ экспериментов
+maps/                  # Примеры карт
+results/               # Создаваемые карты и данные экспериментов
 ```

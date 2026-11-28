@@ -1,17 +1,35 @@
+# ROS 2 / colcon build output
 ros2_ws/build/
 ros2_ws/install/
 ros2_ws/log/
+**/*.egg-info/
+
+# Generated maps, bags, metadata and experiment output
 results/
 
-*.log
-*.pyc
+# Python
 __pycache__/
+*.py[cod]
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
 
+# Logs and temporary files
+*.log
+.tmp_*
+
+# Gazebo user state
 .gazebo/
 .ignition/
 .gz/
 
+# Editors and operating systems
 .idea/
+.vscode/
+.DS_Store
+Thumbs.db
+
+# Local environment markers
 .mamba-root-*/
 .win-*/
 \!UNIQUE!
