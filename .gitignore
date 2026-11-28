@@ -1,0 +1,30 @@
+# ROS 2 / colcon build output
+ros2_ws/build/
+ros2_ws/install/
+ros2_ws/log/
+**/*.egg-info/
+
+# Generated experiment output
+results/
+
+# Python
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+
+# Logs and temporary files
+*.log
+.tmp_*
+
+# Gazebo and local tooling
+.gazebo/
+.ignition/
+.gz/
+.idea/
+.vscode/
+.DS_Store
+Thumbs.db
+.mamba-root-*/
+.win-*/
